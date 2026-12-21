@@ -68,6 +68,8 @@ function actionMeta(entry: HistoryEntry): { label: string; type: TagType } {
       return { label: 'Relatório concluído', type: 'green' };
     case 'checklist.exported':
       return { label: 'Relatório exportado', type: 'blue' };
+    case 'checklist.pdf_exported':
+      return { label: 'PDF exportado', type: 'cyan' };
     case 'checklist.reopened':
       return { label: 'Relatório reaberto', type: 'warm-gray' };
     case 'checklist.deleted':
@@ -140,6 +142,8 @@ function describe(entry: HistoryEntry): string {
       return `ZIP "${String(details.fileName || 'export.zip')}" gerado com ${String(
         details.attachmentCount ?? 0,
       )} anexos.`;
+    case 'checklist.pdf_exported':
+      return `PDF "${String(details.fileName || 'relatorio.pdf')}" gerado.`;
     case 'checklist.reopened':
       return 'Relatório voltou para o status em andamento.';
     case 'checklist.deleted':

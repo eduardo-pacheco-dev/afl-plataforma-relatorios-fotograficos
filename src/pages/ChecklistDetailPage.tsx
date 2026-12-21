@@ -25,7 +25,7 @@ import {
   WarningAlt,
 } from '@carbon/icons-react';
 import { useNavigate, useParams } from 'react-router-dom';
-import type { ChecklistExport, ChecklistItem } from '../types';
+import type { ChecklistExport, ChecklistItem, ChecklistPdfExport } from '../types';
 import { useData } from '../context/DataContext';
 import { useNotifications } from '../context/NotificationContext';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -68,6 +68,7 @@ export function ChecklistDetailPage() {
     reopenChecklist,
     deleteChecklist,
     exportChecklist,
+    exportChecklistPdf,
   } = useData();
   const { notify } = useNotifications();
   const checklist = id ? getChecklist(id) : undefined;
@@ -100,6 +101,9 @@ export function ChecklistDetailPage() {
   const [exporting, setExporting] = useState(false);
   const [exportResult, setExportResult] = useState<ChecklistExport | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [pdfExporting, setPdfExporting] = useState(false);
+  const [pdfResult, setPdfResult] = useState<ChecklistPdfExport | null>(null);
+  const [pdfError, setPdfError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const summary = (() => {
@@ -381,6 +385,22 @@ export function ChecklistDetailPage() {
     }
   };
 
+  const handleExportPdf = async () => {
+    setPdfExporting(true);
+    setPdfError(null);
+    try {
+      const result = await exportChecklistPdf(checklist.id);
+      setPdfResult(result);
+      notify('success', 'PDF gerado', result.fileName);
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Não foi possível gerar o PDF.';
+      setPdfError(message);
+      notify('error', 'Falha ao gerar PDF', message);
+    } finally {
+      setPdfExporting(false);
+    }
+  };
+
   const copyExportLink = async () => {
     if (!exportResult) return;
     const pageUrl =
@@ -427,6 +447,14 @@ export function ChecklistDetailPage() {
           {checklist.notes && <p className="detail-notes">{checklist.notes}</p>}
         </div>
         <div className="detail-actions">
+          <Button
+            kind="tertiary"
+            renderIcon={Download}
+            onClick={() => void handleExportPdf()}
+            disabled={pdfExporting}
+          >
+            {pdfExporting ? 'Gerando PDF…' : 'Exportar PDF'}
+          </Button>
           <Button kind="tertiary" renderIcon={Edit} onClick={openEdit}>
             Editar
           </Button>
@@ -479,6 +507,47 @@ export function ChecklistDetailPage() {
           onCloseButtonClick={() => setActionError(null)}
           className="page-notification"
         />
+      )}
+
+      {pdfError && (
+        <InlineNotification
+          kind="error"
+          title="Não foi possível gerar o PDF"
+          subtitle={pdfError}
+          lowContrast
+          onCloseButtonClick={() => setPdfError(null)}
+          className="page-notification"
+        />
+      )}
+
+      {pdfResult && (
+        <div className="pdf-result-bar">
+          <span>
+            <strong>PDF gerado:</strong> {pdfResult.fileName} · {formatFileSize(pdfResult.size)}
+          </span>
+          <div className="pdf-result-actions">
+            <Button
+              kind="primary"
+              size="sm"
+              renderIcon={Download}
+              href={pdfResult.downloadUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Baixar PDF
+            </Button>
+            <Button
+              kind="ghost"
+              size="sm"
+              renderIcon={Launch}
+              href={pdfResult.url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Abrir no Drive
+            </Button>
+          </div>
+        </div>
       )}
 
       <Tile className="progress-panel">

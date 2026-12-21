@@ -15,6 +15,7 @@ Aplicação de relatórios com templates reutilizáveis, aprovação/reprovaçã
 - **Filtros e classificação**: por status, com reprovações, busca textual e classificação por título, AFL Code, progresso, status ou atualização.
 - **Tabela paginada** com 10, 15, 25 ou 50 relatórios por página e cabeçalhos ordenáveis.
 - **Exportação ao concluir**: gera um ZIP (ou partes ZIP de até 40 MB para exportações grandes) com todos os anexos, `resumo.csv` e `checklist.json`, salvo no Drive, com uma **página externa de download** e link compartilhável.
+- **Exportação em PDF**: botão **Exportar PDF** gera um PDF do relatório (dados de identificação, revisão, itens, status, motivos, comentários e fotos dos itens) salvo no Drive, com link para download, disponível a qualquer momento.
 - **Aprovação e reprovação** de cada item; a reprovação exige um motivo e a aprovação exige respeitar a evidência mínima definida no template.
 - **Evidências por tipo**: itens de foto aceitam apenas imagens, de vídeo apenas vídeos, de documento apenas arquivos (não foto/vídeo), de texto usam o campo de evidência textual (com mínimo/máximo em caracteres), de **Sim ou Não** exigem a escolha de uma resposta e de **Quantidade** aceitam um valor numérico (com mínimo/máximo opcionais de valor) antes da aprovação. O upload é bloqueado ao atingir o máximo definido.
 - **Progresso visual** com contagem de aprovados, reprovados e pendentes.

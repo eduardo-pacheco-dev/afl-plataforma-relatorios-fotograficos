@@ -3,6 +3,7 @@ import type {
   ChecklistApi,
   ChecklistExport,
   ChecklistInput,
+  ChecklistPdfExport,
   ChecklistUpdateInput,
   CommentInput,
   DeleteAttachmentInput,
@@ -129,6 +130,10 @@ const remoteApi: ChecklistApi = {
 
   async exportChecklist(id, actor) {
     return call<ChecklistExport>('exportChecklist', { id, actor });
+  },
+
+  async exportChecklistPdf(id, actor) {
+    return call<ChecklistPdfExport>('exportChecklistPdf', { id, actor });
   },
 
   async getExport(token) {

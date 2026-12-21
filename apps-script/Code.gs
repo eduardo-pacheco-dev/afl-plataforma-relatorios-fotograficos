@@ -253,6 +253,8 @@ function handleAction(payload) {
       return deleteAttachment(payload);
     case 'exportChecklist':
       return exportChecklist(payload);
+    case 'exportChecklistPdf':
+      return exportChecklistPdf(payload);
     case 'getExport':
       return getExportByToken(payload);
     case 'getExportPart':
@@ -1994,6 +1996,242 @@ function partitionAttachments(attachments, baseName) {
       attachments: group.attachments,
     };
   });
+}
+
+function escapeHtml(value) {
+  return toText(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function pdfEvidenceText(item) {
+  var type = normalizeEvidenceType(item.evidenceType);
+  if (type === 'yesno') {
+    var answer = normalizeYesNoAnswer(item.comment);
+    return answer === 'sim' ? 'Sim' : answer === 'nao' ? 'Não' : 'Sem resposta';
+  }
+  if (type === 'quantity') return toText(item.comment) || 'Sem quantidade';
+  if (type === 'text') return toText(item.comment) || 'Sem evidência textual';
+  return '';
+}
+
+function buildChecklistPdfHtml(checklist) {
+  var statusLabel = checklist.status === 'concluido' ? 'Concluído' : 'Em andamento';
+  var parts = [];
+  parts.push('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><style>');
+  parts.push(
+    'body{font-family:Arial,Helvetica,sans-serif;color:#161616;font-size:11px;line-height:1.45;margin:0;padding:0;}' +
+      'h1{font-size:20px;margin:0 0 6px;}' +
+      'h2{font-size:14px;margin:18px 0 8px;padding-bottom:4px;border-bottom:2px solid #161616;}' +
+      'h3{font-size:12px;margin:0 0 4px;}' +
+      '.meta{width:100%;border-collapse:collapse;margin:10px 0 16px;}' +
+      '.meta td{border:1px solid #d0d0d0;padding:5px 7px;vertical-align:top;}' +
+      '.meta .label{width:26%;background:#f4f4f4;font-weight:bold;font-size:9px;text-transform:uppercase;color:#525252;}' +
+      '.tag{display:inline-block;border:1px solid #8d8d8d;padding:1px 6px;margin-right:4px;font-size:9px;}' +
+      '.item{border:1px solid #d0d0d0;padding:9px 10px;margin:0 0 9px;page-break-inside:avoid;}' +
+      '.muted{color:#525252;}' +
+      '.box{background:#f4f4f4;border-left:3px solid #8d8d8d;padding:6px 8px;margin-top:6px;}' +
+      '.rejection{background:#fff1f1;border-left:3px solid #da1e28;padding:6px 8px;margin-top:6px;}' +
+      '.photo{margin:8px 0 0;page-break-inside:avoid;}' +
+      '.photo img{max-width:460px;max-height:340px;border:1px solid #d0d0d0;}' +
+      '.photo-caption{font-size:9px;color:#525252;margin-top:2px;}' +
+      '.attachment{margin:2px 0 0 12px;}',
+  );
+  parts.push('</style></head><body>');
+  parts.push('<h1>Relatório Fotográfico</h1>');
+  parts.push('<div style="font-size:14px;font-weight:bold;margin-bottom:4px;">' + escapeHtml(checklist.title) + '</div>');
+  parts.push('<div class="muted">Revisão Rev ' + escapeHtml(normalizeRevision(checklist.revision)) + ' · ' + escapeHtml(statusLabel) + '</div>');
+
+  var meta = [
+    ['Cliente', checklist.client || 'Não informado'],
+    ['AFL Code', checklist.aflCode || 'Não informado'],
+    ['OC', checklist.oc || 'Não informado'],
+    ['Site ID', checklist.siteId || 'Não informado'],
+    ['Responsável', checklist.assignee || 'Não informado'],
+    ['Template de origem', checklist.templateName || '—'],
+    ['Revisão', 'Rev ' + normalizeRevision(checklist.revision)],
+  ];
+  if (checklist.isMicrowave) {
+    meta.push(['Microwave', 'Sim']);
+    meta.push(['Ponta', checklist.end ? 'Ponta ' + checklist.end : 'Não informada']);
+    meta.push(['Chave do enlace', checklist.linkKey || 'Não informada']);
+  }
+  meta.push(['Criado em', exportDate(checklist.createdAt)]);
+  meta.push(['Última atualização', exportDate(checklist.updatedAt)]);
+  meta.push(['Conclusão', checklist.completedAt ? exportDate(checklist.completedAt) : 'Ainda não concluído']);
+  meta.push(['Itens obrigatórios', String(checklist.items.filter(function (item) { return item.required; }).length)]);
+
+  parts.push('<table class="meta">');
+  for (var m = 0; m < meta.length; m += 2) {
+    parts.push('<tr>');
+    parts.push('<td class="label">' + escapeHtml(meta[m][0]) + '</td><td>' + escapeHtml(meta[m][1]) + '</td>');
+    if (meta[m + 1]) {
+      parts.push('<td class="label">' + escapeHtml(meta[m + 1][0]) + '</td><td>' + escapeHtml(meta[m + 1][1]) + '</td>');
+    } else {
+      parts.push('<td></td><td></td>');
+    }
+    parts.push('</tr>');
+  }
+  parts.push('</table>');
+
+  var currentSection = '';
+  checklist.items.forEach(function (item, index) {
+    var section = item.section || 'Geral';
+    if (section !== currentSection) {
+      currentSection = section;
+      parts.push('<h2>' + escapeHtml(section) + '</h2>');
+    }
+    var itemStatus = item.status === 'aprovado' ? 'Aprovado' : item.status === 'reprovado' ? 'Reprovado' : 'Pendente';
+    var type = normalizeEvidenceType(item.evidenceType);
+    parts.push('<div class="item">');
+    parts.push(
+      '<h3>' + (index + 1) + '. ' + escapeHtml(item.title) + '</h3>',
+    );
+    parts.push(
+      '<div class="muted">' +
+        '<span class="tag">' + escapeHtml(evidenceInfo(type).label) + '</span>' +
+        '<span class="tag">' + escapeHtml(itemStatus) + '</span>' +
+        (item.required ? '<span class="tag">Obrigatório</span>' : '') +
+        '</div>',
+    );
+    if (item.description) parts.push('<div style="margin-top:4px;">' + escapeHtml(item.description) + '</div>');
+    if (item.status !== 'pendente') {
+      parts.push(
+        '<div class="muted" style="margin-top:4px;">' +
+          escapeHtml(itemStatus) + ' por ' + escapeHtml(item.reviewedBy || '—') + ' em ' + escapeHtml(exportDate(item.reviewedAt)) +
+          '</div>',
+      );
+    }
+    if (item.status === 'reprovado' && item.reason) {
+      parts.push('<div class="rejection"><strong>Motivo da reprovação:</strong> ' + escapeHtml(item.reason) + '</div>');
+    }
+    if (type === 'text' || type === 'yesno' || type === 'quantity') {
+      parts.push('<div class="box"><strong>Evidência:</strong> ' + escapeHtml(pdfEvidenceText(item)) + '</div>');
+    } else {
+      (item.attachments || []).forEach(function (attachment) {
+        if (attachment.kind !== 'image' || !attachment.driveFileId) return;
+        try {
+          var file = DriveApp.getFileById(attachment.driveFileId);
+          if (file.getSize() > 10 * 1024 * 1024) {
+            parts.push('<div class="attachment">Foto: ' + escapeHtml(attachment.fileName) + ' (arquivo muito grande para o PDF)</div>');
+            return;
+          }
+          var blob = file.getBlob();
+          var dataUri = 'data:' + (blob.getContentType() || attachment.mimeType || 'image/jpeg') + ';base64,' + Utilities.base64Encode(blob.getBytes());
+          parts.push(
+            '<div class="photo"><img src="' + dataUri + '" width="460" />' +
+              '<div class="photo-caption">' + escapeHtml(attachment.fileName) + '</div></div>',
+          );
+        } catch (error) {
+          parts.push('<div class="attachment">Foto: ' + escapeHtml(attachment.fileName) + ' (não foi possível incluir)</div>');
+        }
+      });
+      (item.attachments || []).forEach(function (attachment) {
+        if (attachment.kind === 'image') return;
+        parts.push('<div class="attachment">Anexo: ' + escapeHtml(attachment.fileName) + '</div>');
+      });
+    }
+    if (type !== 'text' && type !== 'yesno' && type !== 'quantity' && item.comment) {
+      parts.push('<div class="box"><strong>Comentário:</strong> ' + escapeHtml(item.comment) + '</div>');
+    }
+    parts.push('</div>');
+  });
+
+  var generalAttachments = checklist.attachments || [];
+  if (generalAttachments.length > 0) {
+    parts.push('<h2>Anexos do relatório</h2>');
+    generalAttachments.forEach(function (attachment) {
+      if (attachment.kind === 'image' && attachment.driveFileId) {
+        try {
+          var file = DriveApp.getFileById(attachment.driveFileId);
+          if (file.getSize() <= 10 * 1024 * 1024) {
+            var blob = file.getBlob();
+            var dataUri = 'data:' + (blob.getContentType() || attachment.mimeType || 'image/jpeg') + ';base64,' + Utilities.base64Encode(blob.getBytes());
+            parts.push(
+              '<div class="photo"><img src="' + dataUri + '" width="460" />' +
+                '<div class="photo-caption">' + escapeHtml(attachment.fileName) + '</div></div>',
+            );
+            return;
+          }
+        } catch (error) {
+          // Segue para listar o anexo apenas pelo nome.
+        }
+      }
+      parts.push('<div class="attachment">Anexo: ' + escapeHtml(attachment.fileName) + '</div>');
+    });
+  }
+
+  parts.push(
+    '<div class="muted" style="margin-top:18px;border-top:1px solid #d0d0d0;padding-top:8px;">' +
+      'Gerado pelo AFL Relatórios Fotográficos em ' + escapeHtml(exportDate(nowIso())) +
+      '</div>',
+  );
+  parts.push('</body></html>');
+  return parts.join('');
+}
+
+function exportChecklistPdf(payload) {
+  var id = toText(payload.id);
+  var checklist = getChecklistById(id);
+  if (!checklist) throw new Error('Relatório não encontrado.');
+  var actor = actorName(payload.actor);
+  var now = new Date();
+  var timestamp = Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyyMMdd-HHmmss');
+  var baseName = [checklist.aflCode, checklist.oc, checklist.siteId, checklist.title]
+    .map(function (value) {
+      return toText(value);
+    })
+    .filter(function (value) {
+      return value !== '';
+    })
+    .join(' - ') || checklist.id;
+  var fileName = sanitizeFileName(
+    baseName + ' - Rev ' + normalizeRevision(checklist.revision) + ' - ' + timestamp + '.pdf',
+  ).slice(0, 160);
+
+  var html = buildChecklistPdfHtml(checklist);
+  var pdfBlob;
+  try {
+    pdfBlob = Utilities.newBlob(html, 'text/html', 'relatorio.html').getAs('application/pdf');
+    pdfBlob.setName(fileName);
+  } catch (error) {
+    throw new Error('Não foi possível gerar o PDF: ' + errorMessage(error));
+  }
+
+  var folder;
+  try {
+    folder = getChecklistExportFolder(checklist);
+  } catch (error) {
+    throw driveAccessError(error);
+  }
+
+  var file;
+  try {
+    file = folder.createFile(pdfBlob);
+    shareExportFile(file);
+  } catch (error) {
+    throw driveAccessError(error);
+  }
+
+  var result = {
+    fileName: fileName,
+    url: file.getUrl(),
+    downloadUrl: 'https://drive.google.com/uc?export=download&id=' + file.getId(),
+    size: file.getSize(),
+    createdAt: nowIso(),
+  };
+
+  withLock(function () {
+    logHistory(actor, 'checklist.pdf_exported', 'checklist', checklist.id, checklist.title, {
+      fileName: fileName,
+      size: result.size,
+    });
+  });
+
+  return result;
 }
 
 function getWebAppBaseUrl() {

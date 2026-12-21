@@ -995,6 +995,27 @@ button {
   white-space: nowrap;
 }
 
+.pdf-result-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-block-end: 1rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--app-border);
+  border-left: 3px solid #0f62fe;
+  background: var(--app-surface);
+  font-size: 0.875rem;
+}
+
+.pdf-result-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
 .auto-title-hint {
   margin: 0;
   padding: 0.75rem;

@@ -4,6 +4,7 @@ import type {
   ChecklistApi,
   ChecklistExport,
   ChecklistInput,
+  ChecklistPdfExport,
   ChecklistUpdateInput,
   CommentInput,
   DeleteAttachmentInput,
@@ -426,6 +427,84 @@ function bytesToBase64(bytes: Uint8Array): string {
     binary += String.fromCharCode(bytes[index]);
   }
   return btoa(binary);
+}
+
+function pdfEscape(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\x20-\x7e]/g, '?')
+    .replace(/\\/g, '\\\\')
+    .replace(/\(/g, '\\(')
+    .replace(/\)/g, '\\)');
+}
+
+function wrapPdfLine(value: string, max = 92): string[] {
+  const words = value.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = '';
+  words.forEach((word) => {
+    const next = current ? `${current} ${word}` : word;
+    if (next.length > max && current) {
+      lines.push(current);
+      current = word;
+    } else {
+      current = next;
+    }
+  });
+  if (current) lines.push(current);
+  return lines.length > 0 ? lines : [''];
+}
+
+function buildSimplePdf(lines: string[]): Uint8Array {
+  const linesPerPage = 54;
+  const pages: string[][] = [];
+  for (let index = 0; index < lines.length; index += linesPerPage) {
+    pages.push(lines.slice(index, index + linesPerPage));
+  }
+  if (pages.length === 0) pages.push(['']);
+
+  const objects: string[] = [];
+  const pageObjectNumber = (index: number) => 4 + index * 2;
+  const kids = pages.map((_page, index) => `${pageObjectNumber(index)} 0 R`).join(' ');
+  objects.push('<< /Type /Catalog /Pages 2 0 R >>');
+  objects.push(`<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`);
+  objects.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+
+  pages.forEach((pageLines, index) => {
+    const contentNumber = pageObjectNumber(index) + 1;
+    objects.push(
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contentNumber} 0 R >>`,
+    );
+    const content = [
+      'BT',
+      '/F1 10 Tf',
+      '40 800 Td',
+      '14 TL',
+      ...pageLines.map((line) => `(${pdfEscape(line)}) Tj T*`),
+      'ET',
+    ].join('\n');
+    objects.push(`<< /Length ${content.length} >>\nstream\n${content}\nendstream`);
+  });
+
+  let pdf = '%PDF-1.4\n';
+  const offsets: number[] = [];
+  objects.forEach((body, index) => {
+    offsets.push(pdf.length);
+    pdf += `${index + 1} 0 obj\n${body}\nendobj\n`;
+  });
+  const xrefOffset = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  offsets.forEach((offset) => {
+    pdf += `${String(offset).padStart(10, '0')} 00000 n \n`;
+  });
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`;
+
+  const bytes = new Uint8Array(pdf.length);
+  for (let index = 0; index < pdf.length; index += 1) {
+    bytes[index] = pdf.charCodeAt(index) & 0xff;
+  }
+  return bytes;
 }
 
 function exportStamp(date: Date): string {
@@ -1117,6 +1196,89 @@ export const mockApi: ChecklistApi = {
       mode: 'zip',
       parts: [],
     } satisfies ChecklistExport;
+  },
+
+  async exportChecklistPdf(id, actor) {
+    await wait();
+    const data = load();
+    const checklist = data.checklists.find((item) => item.id === id);
+    if (!checklist) throw new Error('Relatório não encontrado.');
+
+    const lines: string[] = [
+      'RELATORIO FOTOGRAFICO',
+      '',
+      `Titulo: ${checklist.title}`,
+      `Cliente: ${checklist.client || 'Nao informado'}`,
+      `AFL Code: ${checklist.aflCode || 'Nao informado'}`,
+      `OC: ${checklist.oc || 'Nao informado'}`,
+      `Site ID: ${checklist.siteId || 'Nao informado'}`,
+      `Responsavel: ${checklist.assignee || 'Nao informado'}`,
+      `Template: ${checklist.templateName}`,
+      `Revisao: Rev ${normalizeRevision(checklist.revision)}`,
+      `Status: ${checklist.status === 'concluido' ? 'Concluido' : 'Em andamento'}`,
+    ];
+    if (checklist.isMicrowave) {
+      lines.push(`Microwave: Sim - Ponta ${checklist.end || '-'}`);
+      lines.push(`Chave do enlace: ${checklist.linkKey || 'Nao informada'}`);
+    }
+    lines.push(
+      `Criado em: ${exportDateLabel(checklist.createdAt)}`,
+      `Ultima atualizacao: ${exportDateLabel(checklist.updatedAt)}`,
+      `Conclusao: ${checklist.completedAt ? exportDateLabel(checklist.completedAt) : 'Ainda nao concluido'}`,
+      '',
+      'ITENS',
+    );
+
+    let currentSection = '';
+    checklist.items.forEach((item, index) => {
+      if (item.section !== currentSection) {
+        currentSection = item.section;
+        lines.push('', `Secao: ${currentSection}`);
+      }
+      const statusLabel =
+        item.status === 'aprovado' ? 'Aprovado' : item.status === 'reprovado' ? 'Reprovado' : 'Pendente';
+      lines.push(`#${index + 1} ${item.title} [${statusLabel}]`);
+      if (item.description) lines.push(`   Criterio: ${item.description}`);
+      const type = normalizeEvidenceType(item.evidenceType);
+      if (type === 'text' || type === 'yesno' || type === 'quantity') {
+        lines.push(`   Evidencia: ${item.comment || 'Sem evidencia'}`);
+      } else {
+        const names = (item.attachments || []).map((attachment) => attachment.fileName);
+        lines.push(`   Anexos: ${names.length > 0 ? names.join(', ') : 'Nenhum'}`);
+      }
+      if (item.status === 'reprovado' && item.reason) lines.push(`   Motivo: ${item.reason}`);
+    });
+
+    const pdfLines = lines.flatMap((line) => (line ? wrapPdfLine(line) : ['']));
+    const bytes = buildSimplePdf(pdfLines);
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const url = URL.createObjectURL(blob);
+    const now = new Date();
+    const baseName = [checklist.aflCode, checklist.oc, checklist.siteId, checklist.title]
+      .filter((value) => value.trim() !== '')
+      .join(' - ');
+    const fileName = safeFileName(
+      `${baseName || checklist.id} - Rev ${normalizeRevision(checklist.revision)} - ${exportStamp(now)}.pdf`,
+    ).slice(0, 160);
+    const createdAt = now.toISOString();
+
+    history(data, {
+      actor: actor || DEFAULT_ACTOR,
+      action: 'checklist.pdf_exported',
+      entityType: 'checklist',
+      entityId: checklist.id,
+      entityName: checklist.title,
+      details: { fileName, size: blob.size },
+    });
+    persist(data);
+
+    return {
+      fileName,
+      url,
+      downloadUrl: url,
+      size: blob.size,
+      createdAt,
+    } satisfies ChecklistPdfExport;
   },
 
   async getExport(token) {

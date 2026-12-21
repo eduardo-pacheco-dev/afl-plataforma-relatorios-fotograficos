@@ -175,6 +175,14 @@ export interface DeleteAttachmentInput {
   actor?: string;
 }
 
+export interface ChecklistPdfExport {
+  fileName: string;
+  url: string;
+  downloadUrl: string;
+  size: number;
+  createdAt: string;
+}
+
 export interface ExportPart {
   index: number;
   size: number;
@@ -265,6 +273,7 @@ export interface ChecklistApi {
   uploadAttachment(input: UploadAttachmentInput): Promise<Checklist>;
   deleteAttachment(input: DeleteAttachmentInput): Promise<Checklist>;
   exportChecklist(id: string, actor?: string): Promise<ChecklistExport>;
+  exportChecklistPdf(id: string, actor?: string): Promise<ChecklistPdfExport>;
   getExport(token: string): Promise<PublicExport | null>;
   getExportPart(token: string, part: number): Promise<ExportPartResult>;
   completeChecklist(id: string, actor?: string): Promise<Checklist>;
