@@ -127,7 +127,8 @@ export function PublicExportPage() {
           {data.checklist.client && <Tag type="outline">Cliente: {data.checklist.client}</Tag>}
           <Tag type="cool-gray">AFL Code: {data.checklist.aflCode || '—'}</Tag>
           <Tag type="cool-gray">OC: {data.checklist.oc || '—'}</Tag>
-          <Tag type="cool-gray">Site ID: {data.checklist.siteId || '—'}</Tag>
+          <Tag type="cool-gray">Site ID: {data.checklist.siteId || '-'}</Tag>
+          <Tag type="cool-gray">END ID: {data.checklist.endId || '-'}</Tag>
           {data.checklist.assignee && <Tag type="outline">Responsável: {data.checklist.assignee}</Tag>}
         </div>
 

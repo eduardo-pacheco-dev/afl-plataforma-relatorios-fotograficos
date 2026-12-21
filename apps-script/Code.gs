@@ -9,7 +9,7 @@
  * Depois crie uma nova versão da implantação do Web App.
  */
 
-var VERSION = '1.12.0';
+var VERSION = '1.13.0';
 
 var SHEETS = {
   templates: 'Templates',
@@ -49,6 +49,7 @@ var HEADERS = {
     'revision',
     'isMicrowave',
     'end',
+    'endId',
     'linkKey',
   ],
   ChecklistItems: [
@@ -339,6 +340,10 @@ function ensureSetup() {
       seedIfEmpty();
       properties.setProperty('SEEDED', 'true');
     }
+    if (properties.getProperty('SEEDED_MICROWAVE_V1') !== 'true') {
+      seedMicrowaveTemplate();
+      properties.setProperty('SEEDED_MICROWAVE_V1', 'true');
+    }
   } finally {
     lock.releaseLock();
   }
@@ -427,6 +432,95 @@ function ensureSheet(name, headers) {
   }
 
   return sheet;
+}
+
+var MICROWAVE_SEED_TEMPLATE_ID = 'tpl-seed-microwave';
+
+var MICROWAVE_SEED_SECTIONS = [
+  {
+    section: 'Informações Gerais',
+    titles:
+      '1.1 Placa do Site|1.2 Entrada do Site - Panorâmica|1.3.1 Área do Site|1.3.2 Área do Site|1.3.3 Área do Site|1.3.4 Área do Site|' +
+      '1.4 Gab Utiliz Aberto|1.5 IDU|1.6.RÉGUA DID|1.7 Alimentação da IDU|1.8 Disjuntor Via A - Capacidade|1.8.1 Disjuntor Via A - Etiqueta|' +
+      '1.9 Disjuntor Via B - Capacidade|1.9.1 Disjuntor Via B - Etiqueta|1.10 Etiqueta da IDU|1.11 Etiqueta ZTE da IDU|' +
+      '1.12 Id dos Tributários na IDU|1.13 Foto da PDU|1.14 Alarmes externos|1.14.1 Alarmes externos - Complementar 01|1.15 Cabo NMGT|' +
+      '1.16 ID dos cabos FI na IDU|1.16.1 ID dos cabos FI na IDU - Complementar 01|1.17 Proteção IDU|1.18 Aterramento da IDU (barra)|' +
+      '1.19 Foto do aterramento da IDU|1.20.Id dos Cabos FI (Indoor) (Com anilhas na direção do enlace)|' +
+      '1.20.1.Id dos Cabos FI (Indoor) (Com anilhas na direção do enlace)- Complementar 01|' +
+      '1.20.2.Id dos Cabos FI (Indoor) (Com anilhas na direção do enlace)- Complementar 02|1.21.Id cabos FI (Outdoor) (Com anilhas com direção do enlace)|' +
+      '1.21.1.Id cabos FI (Outdoor) (Com anilhas com direção do enlace) - Complementar 01|' +
+      '1.21.2.Id cabos FI (Outdoor) (Com anilhas com direção do enlace) - Complementar 02|1.22.Foto do crachá da IDU legível|' +
+      '1.23.Entrada do cabo de FI no Gabinete|1.24 Aterramento dos cabos FI e foto do aterramento na placa da torre|' +
+      '1.24.1 Aterramento dos cabos FI e foto do aterramento na placa da torre - Complementar 01|' +
+      '1.25 Esteiramento Horizontal (Evidenciar fixação com FEEDER CLAMP)|1.25.1 Esteiramento Horizontal (Evidenciar fixação com FEEDER CLAMP) - Complementar|' +
+      '1.26 Esteiramento Vertical (Evidenciar fixação com FEEDER CLAMP)|1.26.1 Esteiramento Vertical (Evidenciar fixação com FEEDER CLAMP) - Complementar|' +
+      '1.27.Antena Instalada|1.27.1 Antena Instalada - Complementar 01|1.28 Antena + barra Azimute|1.29 ODU Instalada|' +
+      '1.29.1 ODU Instalada - Complementar 01|1.29.2 ODU Instalada - Complementar 02|1.30 Proteção ODU|1.31 Etiqueta Anatel e da Antena|' +
+      '1.31.1.Etiqueta Anatel e da Antena - Complementar|1.32.Etiqueta ODU|1.32.1. Etiqueta ODU - Complementar 01|1.32.2. Etiqueta ODU - Complementar 02|' +
+      '1.32.3.Etiqueta ODU - Complementar 03|1.33 Aterramento da ODU|1.33.1 Aterramento da ODU - Complementar 01|1.33.2 Aterramento da ODU - Complementar 02|' +
+      '1.33.3.Aterramento da ODU - Complementar 03|1.34 Isolamento do cabo FI|1.34.1 Isolamento do cabo FI - Complementar 01|1.34.2 Isolamento do cabo FI - Complementar 02|' +
+      '1.34.3 Isolamento do cabo FI - Complementar 03|1.35 Acoplador|1.35.1 Acoplador - Complementar 01|1.36 Etiqueta do Acoplador e/ou híbrida|' +
+      '1.36.1 Etiqueta do Acoplador e/ou híbrida - Complementar|1.37 Cabo Flex na híbrida e na antena|1.37.1.Cabo Flex na híbrida e na antena - Complementar 01|' +
+      '1.37.2.Cabo Flex na híbrida e na antena - Complementar 02|1.37.3.Cabo Flex na híbrida e na antena - Complementar 03|1.38.Gab Utiliz Fechado|' +
+      '1.39.Número de série equipamento|1.39.1 Número de série equipamento|1.39.2 Número de série equipamento|1.39.3 Número de série equipamento|' +
+      '1.39.4 Número de série equipamento|1.39.5 Número de série equipamento|1.39.6 Número de série equipamento|1.39.7 Número de série equipamento',
+  },
+  {
+    section: 'Fotos Antes da Instalação',
+    titles:
+      'Fotos à partir do solo evidenciando o sistema irradiante (Contra Visada - SEM ZOOM) - Antes da instalação|Foto complementar - Antes da instalação|' +
+      'Fotos à partir do solo evidenciando o sistema irradiante (Contra Visada - COM ZOOM) - Antes da instalação|Foto complementar - Antes da instalação',
+  },
+  {
+    section: 'Fotos Depois da Instalação',
+    titles:
+      'Fotos à partir do solo evidenciando o sistema irradiante (Contra Visada - COM ZOOM) - Depois da instalação|Foto Complementar - Depois da instalação|' +
+      'Foto mostrando a trena indicando a faixa de altura onde a antena está instalada|Foto evidenciando a limpeza do Site|Foto evidenciando a limpeza do site|' +
+      'Foto evidenciando a limpeza do site|Foto lixo/equipamento - fora responsabilidade vendor|Foto lixo/equipamento - fora responsabilidade vendor|' +
+      'Foto lixo/equipamento - fora responsabilidade vendor|Foto lixo/equipamento - fora responsabilidade vendor',
+  },
+];
+
+function seedMicrowaveTemplate() {
+  var existing = readObjects(SHEETS.templates);
+  var exists = existing.some(function (template) {
+    return toText(template.id) === MICROWAVE_SEED_TEMPLATE_ID || toText(template.name) === 'Relatório de Microwave - Padrão';
+  });
+  if (exists) return;
+
+  var now = nowIso();
+  appendRecord(SHEETS.templates, {
+    id: MICROWAVE_SEED_TEMPLATE_ID,
+    name: 'Relatório de Microwave - Padrão',
+    description: 'Modelo FAM de instalação com Ponta A e Ponta B, itens numerados e fotos em duas colunas.',
+    category: 'Instalação',
+    createdAt: now,
+    updatedAt: now,
+  });
+
+  var order = 0;
+  MICROWAVE_SEED_SECTIONS.forEach(function (group) {
+    group.titles.split('|').forEach(function (title) {
+      appendRecord(SHEETS.templateItems, {
+        id: uid(),
+        templateId: MICROWAVE_SEED_TEMPLATE_ID,
+        section: group.section,
+        title: title,
+        description: '',
+        required: true,
+        order: order,
+        evidenceType: 'photo',
+        minCount: 1,
+        maxCount: 0,
+      });
+      order += 1;
+    });
+  });
+
+  logHistory('Sistema', 'template.created', 'template', MICROWAVE_SEED_TEMPLATE_ID, 'Relatório de Microwave - Padrão', {
+    itemCount: order,
+    seeded: true,
+  });
 }
 
 function seedIfEmpty() {
@@ -702,6 +796,7 @@ function rowToChecklist(row) {
     revision: normalizeRevision(row.revision),
     isMicrowave: toBool(row.isMicrowave),
     end: toText(row.end) === 'A' || toText(row.end) === 'B' ? toText(row.end) : '',
+    endId: toText(row.endId),
     linkKey: toText(row.linkKey),
     createdAt: toText(row.createdAt),
     updatedAt: toText(row.updatedAt),
@@ -1162,6 +1257,7 @@ function createChecklist(payload) {
     var actor = actorName(payload.actor);
     var isMicrowave = Boolean(payload.microwave);
     var end = toText(payload.end) === 'A' || toText(payload.end) === 'B' ? toText(payload.end) : '';
+    var endId = toText(payload.endId);
     var linkKey = isMicrowave ? toText(payload.linkKey) : '';
 
     appendRecord(SHEETS.checklists, {
@@ -1179,6 +1275,7 @@ function createChecklist(payload) {
       revision: 'A',
       isMicrowave: isMicrowave,
       end: end,
+      endId: endId,
       linkKey: linkKey,
       createdAt: now,
       updatedAt: now,
@@ -1215,6 +1312,7 @@ function createChecklist(payload) {
       revision: 'A',
       isMicrowave: isMicrowave,
       end: end,
+      endId: endId,
       linkKey: linkKey,
     });
 
@@ -1239,6 +1337,7 @@ function updateChecklist(payload) {
       siteId: toText(payload.siteId),
       assignee: toText(payload.assignee),
       notes: toText(payload.notes),
+      endId: toText(payload.endId),
       updatedAt: nowIso(),
     };
     if (checklist.isMicrowave && payload.linkKey !== undefined) {
@@ -1744,6 +1843,7 @@ function exportChecklist(payload) {
         revision: normalizeRevision(checklist.revision),
         isMicrowave: Boolean(checklist.isMicrowave),
         end: checklist.end || '',
+        endId: checklist.endId || '',
         linkKey: checklist.linkKey || '',
         createdAt: checklist.createdAt,
         updatedAt: checklist.updatedAt,
@@ -1777,6 +1877,7 @@ function exportChecklist(payload) {
       revision: normalizeRevision(checklist.revision),
       isMicrowave: Boolean(checklist.isMicrowave),
       end: checklist.end || '',
+      endId: checklist.endId || '',
       linkKey: checklist.linkKey || '',
       createdAt: checklist.createdAt,
       completedAt: checklist.completedAt,
@@ -2018,156 +2119,165 @@ function pdfEvidenceText(item) {
   return '';
 }
 
+function checklistPhotoDataUri(attachment) {
+  if (!attachment || attachment.kind !== 'image' || !attachment.driveFileId) return '';
+  try {
+    var file = DriveApp.getFileById(attachment.driveFileId);
+    if (file.getSize() > 10 * 1024 * 1024) return '';
+    var blob = file.getBlob();
+    return (
+      'data:' +
+      (blob.getContentType() || attachment.mimeType || 'image/jpeg') +
+      ';base64,' +
+      Utilities.base64Encode(blob.getBytes())
+    );
+  } catch (error) {
+    return '';
+  }
+}
+
+function buildPdfItemCell(item, index) {
+  var type = normalizeEvidenceType(item.evidenceType);
+  var placeholder = (item.section || '').toLowerCase().indexOf('informações') === 0
+    ? 'INFORMAÇÕES GERAIS'
+    : 'OBRA CIVIL';
+  var content = [];
+
+  if (type === 'text' || type === 'yesno' || type === 'quantity') {
+    content.push('<div class="tile-text">' + escapeHtml(pdfEvidenceText(item)) + '</div>');
+  } else {
+    var imageCount = 0;
+    (item.attachments || []).forEach(function (attachment) {
+      if (attachment.kind !== 'image') return;
+      var dataUri = checklistPhotoDataUri(attachment);
+      if (!dataUri) return;
+      imageCount += 1;
+      content.push('<img class="tile-img" src="' + dataUri + '" />');
+    });
+    if (imageCount === 0) {
+      content.push('<div class="tile-placeholder">' + escapeHtml(placeholder) + '</div>');
+    }
+  }
+  return (
+    '<div class="tile" data-item="' + (index + 1) + '">' +
+      '<div class="tile-photo">' + content.join('') + '</div>' +
+      '<div class="tile-caption">' + escapeHtml(item.title) + '</div>' +
+    '</div>'
+  );
+}
+
 function buildChecklistPdfHtml(checklist) {
   var statusLabel = checklist.status === 'concluido' ? 'Concluído' : 'Em andamento';
   var parts = [];
   parts.push('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><style>');
   parts.push(
-    'body{font-family:Arial,Helvetica,sans-serif;color:#161616;font-size:11px;line-height:1.45;margin:0;padding:0;}' +
-      'h1{font-size:20px;margin:0 0 6px;}' +
-      'h2{font-size:14px;margin:18px 0 8px;padding-bottom:4px;border-bottom:2px solid #161616;}' +
-      'h3{font-size:12px;margin:0 0 4px;}' +
-      '.meta{width:100%;border-collapse:collapse;margin:10px 0 16px;}' +
-      '.meta td{border:1px solid #d0d0d0;padding:5px 7px;vertical-align:top;}' +
-      '.meta .label{width:26%;background:#f4f4f4;font-weight:bold;font-size:9px;text-transform:uppercase;color:#525252;}' +
-      '.tag{display:inline-block;border:1px solid #8d8d8d;padding:1px 6px;margin-right:4px;font-size:9px;}' +
-      '.item{border:1px solid #d0d0d0;padding:9px 10px;margin:0 0 9px;page-break-inside:avoid;}' +
-      '.muted{color:#525252;}' +
-      '.box{background:#f4f4f4;border-left:3px solid #8d8d8d;padding:6px 8px;margin-top:6px;}' +
-      '.rejection{background:#fff1f1;border-left:3px solid #da1e28;padding:6px 8px;margin-top:6px;}' +
-      '.photo{margin:8px 0 0;page-break-inside:avoid;}' +
-      '.photo img{max-width:460px;max-height:340px;border:1px solid #d0d0d0;}' +
-      '.photo-caption{font-size:9px;color:#525252;margin-top:2px;}' +
-      '.attachment{margin:2px 0 0 12px;}',
+    '@page{size:A4 portrait;margin:10mm;}' +
+      'body{font-family:Arial,Helvetica,sans-serif;color:#161616;font-size:10px;line-height:1.4;margin:0;padding:0;}' +
+      'h1{font-size:20px;margin:0;text-align:center;}' +
+      'h2{font-size:12px;margin:14px 0 6px;padding:4px 6px;background:#2f2f2f;color:#ffffff;text-align:center;}' +
+      '.masthead{width:100%;border-collapse:collapse;margin:0 0 8px;}' +
+      '.masthead td{border:0;vertical-align:middle;padding:0;}' +
+      '.masthead .logo-left{width:28%;text-align:left;}' +
+      '.masthead .title-cell{width:44%;text-align:center;}' +
+      '.masthead .logo-right{width:28%;text-align:right;}' +
+      '.masthead img{max-height:70px;width:auto;}' +
+      'table{border-collapse:collapse;width:100%;}' +
+      '.header td{border:1px solid #a8a8a8;padding:4px 6px;vertical-align:top;}' +
+      '.hlabel{background:#f4f4f4;font-weight:bold;font-size:8px;text-transform:uppercase;color:#525252;width:11%;}' +
+      '.instructions{border:1px solid #a8a8a8;padding:6px 10px;margin:10px 0 12px;}' +
+      '.instructions-title{font-weight:bold;font-size:11px;margin-bottom:4px;}' +
+      '.instructions ol{margin:0;padding-left:16px;}' +
+      '.instructions li{margin:1px 0;}' +
+      '.items{margin-top:4px;}' +
+      '.items td{width:50%;vertical-align:top;border:0;padding:5px;page-break-inside:avoid;}' +
+      '.tile{border:2px solid #161616;page-break-inside:avoid;background:#ffffff;}' +
+      '.tile-photo{height:155px;padding:4px;text-align:center;vertical-align:middle;background:#ffffff;overflow:hidden;}' +
+      '.tile-photo img.tile-img{max-width:100%;max-height:147px;width:auto;height:auto;margin:0 2px;vertical-align:middle;}' +
+      '.tile-placeholder{line-height:147px;text-align:center;font-size:12px;font-weight:normal;color:#161616;}' +
+      '.tile-text{padding:8px;text-align:left;font-size:9.5px;color:#161616;white-space:pre-wrap;}' +
+      '.tile-note{margin-top:4px;padding:4px 6px;background:#fff1f1;border-left:3px solid #da1e28;font-size:8.5px;text-align:left;}' +
+      '.tile-caption{background:#1f3864;color:#ffffff;font-size:11px;font-weight:normal;line-height:1.3;padding:7px 9px;text-align:left;}' +
+      '.footer{margin-top:12px;border-top:1px solid #c6c6c6;padding-top:6px;font-size:8px;color:#6f6f6f;text-align:center;}',
   );
   parts.push('</style></head><body>');
-  parts.push('<h1>Relatório Fotográfico</h1>');
-  parts.push('<div style="font-size:14px;font-weight:bold;margin-bottom:4px;">' + escapeHtml(checklist.title) + '</div>');
-  parts.push('<div class="muted">Revisão Rev ' + escapeHtml(normalizeRevision(checklist.revision)) + ' · ' + escapeHtml(statusLabel) + '</div>');
+  parts.push(
+    '<table class="masthead"><tr>' +
+      '<td class="logo-left"><img src="data:image/png;base64,' + MODEL_LEFT_LOGO_BASE64 + '" width="200" /></td>' +
+      '<td class="title-cell"><h1>Relatório Instalação</h1></td>' +
+      '<td class="logo-right"><img src="data:image/png;base64,' + MODEL_RIGHT_LOGO_BASE64 + '" width="170" /></td>' +
+      '</tr></table>',
+  );
 
-  var meta = [
-    ['Cliente', checklist.client || 'Não informado'],
-    ['AFL Code', checklist.aflCode || 'Não informado'],
-    ['OC', checklist.oc || 'Não informado'],
-    ['Site ID', checklist.siteId || 'Não informado'],
-    ['Responsável', checklist.assignee || 'Não informado'],
-    ['Template de origem', checklist.templateName || '—'],
-    ['Revisão', 'Rev ' + normalizeRevision(checklist.revision)],
-  ];
-  if (checklist.isMicrowave) {
-    meta.push(['Microwave', 'Sim']);
-    meta.push(['Ponta', checklist.end ? 'Ponta ' + checklist.end : 'Não informada']);
-    meta.push(['Chave do enlace', checklist.linkKey || 'Não informada']);
-  }
-  meta.push(['Criado em', exportDate(checklist.createdAt)]);
-  meta.push(['Última atualização', exportDate(checklist.updatedAt)]);
-  meta.push(['Conclusão', checklist.completedAt ? exportDate(checklist.completedAt) : 'Ainda não concluído']);
-  meta.push(['Itens obrigatórios', String(checklist.items.filter(function (item) { return item.required; }).length)]);
-
-  parts.push('<table class="meta">');
-  for (var m = 0; m < meta.length; m += 2) {
-    parts.push('<tr>');
-    parts.push('<td class="label">' + escapeHtml(meta[m][0]) + '</td><td>' + escapeHtml(meta[m][1]) + '</td>');
-    if (meta[m + 1]) {
-      parts.push('<td class="label">' + escapeHtml(meta[m + 1][0]) + '</td><td>' + escapeHtml(meta[m + 1][1]) + '</td>');
-    } else {
-      parts.push('<td></td><td></td>');
-    }
-    parts.push('</tr>');
-  }
+  parts.push('<table class="header">');
+  parts.push(
+    '<tr>' +
+      '<td class="hlabel">OC</td><td>' + escapeHtml(checklist.oc || 'Não informado') + '</td>' +
+      '<td class="hlabel">SITEID</td><td>' + escapeHtml(checklist.siteId || 'Não informado') + '</td>' +
+      '<td class="hlabel">END ID</td><td>' + escapeHtml(checklist.endId || 'Não informado') + '</td>' +
+      '<td class="hlabel">VERSÃO</td><td>5.1 - Rev ' + escapeHtml(normalizeRevision(checklist.revision)) + '</td>' +
+      '</tr>',
+  );
   parts.push('</table>');
 
+  parts.push(
+    '<div class="instructions"><div class="instructions-title">Instruções e recomendações</div><ol style="list-style:none;padding-left:0;">' +
+      '<li>Fotos do Antes e Depois com mesmo ângulo.</li>' +
+      '<li>Fotos georeferenciadas (latitude e longitude)</li>' +
+      '<li>Fotos com data e hora</li>' +
+      '<li>As fotos deverão estar nítidas e com resolução suficiente para identificação dos equipamentos.</li>' +
+      '<li>Sempre manter a limpeza do site e evidenciar.</li>' +
+      '<li>Quaisquer anormalidades, deteriorações e divergências encontradas ao chegar ao site deverão ser relatadas por escrito e evidenciadas na aba Anormalidades Encontradas.</li>' +
+      '</ol></div>',
+  );
+
   var currentSection = '';
-  checklist.items.forEach(function (item, index) {
+  var index = 0;
+  while (index < checklist.items.length) {
+    var item = checklist.items[index];
     var section = item.section || 'Geral';
     if (section !== currentSection) {
       currentSection = section;
-      parts.push('<h2>' + escapeHtml(section) + '</h2>');
+      parts.push('<h2>' + escapeHtml(currentSection) + '</h2>');
     }
-    var itemStatus = item.status === 'aprovado' ? 'Aprovado' : item.status === 'reprovado' ? 'Reprovado' : 'Pendente';
-    var type = normalizeEvidenceType(item.evidenceType);
-    parts.push('<div class="item">');
-    parts.push(
-      '<h3>' + (index + 1) + '. ' + escapeHtml(item.title) + '</h3>',
-    );
-    parts.push(
-      '<div class="muted">' +
-        '<span class="tag">' + escapeHtml(evidenceInfo(type).label) + '</span>' +
-        '<span class="tag">' + escapeHtml(itemStatus) + '</span>' +
-        (item.required ? '<span class="tag">Obrigatório</span>' : '') +
-        '</div>',
-    );
-    if (item.description) parts.push('<div style="margin-top:4px;">' + escapeHtml(item.description) + '</div>');
-    if (item.status !== 'pendente') {
-      parts.push(
-        '<div class="muted" style="margin-top:4px;">' +
-          escapeHtml(itemStatus) + ' por ' + escapeHtml(item.reviewedBy || '—') + ' em ' + escapeHtml(exportDate(item.reviewedAt)) +
-          '</div>',
-      );
+    var pair = [];
+    while (pair.length < 2 && index < checklist.items.length) {
+      var candidate = checklist.items[index];
+      if ((candidate.section || 'Geral') !== currentSection) break;
+      pair.push({ item: candidate, index: index });
+      index += 1;
     }
-    if (item.status === 'reprovado' && item.reason) {
-      parts.push('<div class="rejection"><strong>Motivo da reprovação:</strong> ' + escapeHtml(item.reason) + '</div>');
-    }
-    if (type === 'text' || type === 'yesno' || type === 'quantity') {
-      parts.push('<div class="box"><strong>Evidência:</strong> ' + escapeHtml(pdfEvidenceText(item)) + '</div>');
+    parts.push('<table class="items"><tr>');
+    parts.push('<td class="item-cell">' + buildPdfItemCell(pair[0].item, pair[0].index) + '</td>');
+    if (pair[1]) {
+      parts.push('<td class="item-cell">' + buildPdfItemCell(pair[1].item, pair[1].index) + '</td>');
     } else {
-      (item.attachments || []).forEach(function (attachment) {
-        if (attachment.kind !== 'image' || !attachment.driveFileId) return;
-        try {
-          var file = DriveApp.getFileById(attachment.driveFileId);
-          if (file.getSize() > 10 * 1024 * 1024) {
-            parts.push('<div class="attachment">Foto: ' + escapeHtml(attachment.fileName) + ' (arquivo muito grande para o PDF)</div>');
-            return;
-          }
-          var blob = file.getBlob();
-          var dataUri = 'data:' + (blob.getContentType() || attachment.mimeType || 'image/jpeg') + ';base64,' + Utilities.base64Encode(blob.getBytes());
-          parts.push(
-            '<div class="photo"><img src="' + dataUri + '" width="460" />' +
-              '<div class="photo-caption">' + escapeHtml(attachment.fileName) + '</div></div>',
-          );
-        } catch (error) {
-          parts.push('<div class="attachment">Foto: ' + escapeHtml(attachment.fileName) + ' (não foi possível incluir)</div>');
-        }
-      });
-      (item.attachments || []).forEach(function (attachment) {
-        if (attachment.kind === 'image') return;
-        parts.push('<div class="attachment">Anexo: ' + escapeHtml(attachment.fileName) + '</div>');
-      });
+      parts.push('<td class="item-cell"></td>');
     }
-    if (type !== 'text' && type !== 'yesno' && type !== 'quantity' && item.comment) {
-      parts.push('<div class="box"><strong>Comentário:</strong> ' + escapeHtml(item.comment) + '</div>');
-    }
-    parts.push('</div>');
-  });
+    parts.push('</tr></table>');
+  }
 
   var generalAttachments = checklist.attachments || [];
   if (generalAttachments.length > 0) {
     parts.push('<h2>Anexos do relatório</h2>');
+    parts.push('<table class="items"><tr><td class="item-cell" colspan="2">');
     generalAttachments.forEach(function (attachment) {
-      if (attachment.kind === 'image' && attachment.driveFileId) {
-        try {
-          var file = DriveApp.getFileById(attachment.driveFileId);
-          if (file.getSize() <= 10 * 1024 * 1024) {
-            var blob = file.getBlob();
-            var dataUri = 'data:' + (blob.getContentType() || attachment.mimeType || 'image/jpeg') + ';base64,' + Utilities.base64Encode(blob.getBytes());
-            parts.push(
-              '<div class="photo"><img src="' + dataUri + '" width="460" />' +
-                '<div class="photo-caption">' + escapeHtml(attachment.fileName) + '</div></div>',
-            );
-            return;
-          }
-        } catch (error) {
-          // Segue para listar o anexo apenas pelo nome.
+      if (attachment.kind === 'image') {
+        var dataUri = checklistPhotoDataUri(attachment);
+        if (dataUri) {
+          parts.push(
+            '<div class="photo"><img src="' + dataUri + '" width="300" />' +
+              '<div class="photo-caption">' + escapeHtml(attachment.fileName) + '</div></div>',
+          );
+          return;
         }
       }
       parts.push('<div class="attachment">Anexo: ' + escapeHtml(attachment.fileName) + '</div>');
     });
+    parts.push('</td></tr></table>');
   }
 
   parts.push(
-    '<div class="muted" style="margin-top:18px;border-top:1px solid #d0d0d0;padding-top:8px;">' +
-      'Gerado pelo AFL Relatórios Fotográficos em ' + escapeHtml(exportDate(nowIso())) +
-      '</div>',
+    '<div class="footer">Gerado pelo AFL Relatórios Fotográficos em ' + escapeHtml(exportDate(nowIso())) + '</div>',
   );
   parts.push('</body></html>');
   return parts.join('');
@@ -2232,6 +2342,314 @@ function exportChecklistPdf(payload) {
   });
 
   return result;
+}
+
+function exportChecklistXlsx(payload) {
+  var id = toText(payload.id);
+  var checklist = getChecklistById(id);
+  if (!checklist) throw new Error('Relatório não encontrado.');
+  var actor = actorName(payload.actor);
+  var now = new Date();
+  var timestamp = Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyyMMdd-HHmmss');
+  var baseName = [checklist.aflCode, checklist.oc, checklist.siteId, checklist.title]
+    .map(function (value) {
+      return toText(value);
+    })
+    .filter(function (value) {
+      return value !== '';
+    })
+    .join(' - ') || checklist.id;
+  var fileName = sanitizeFileName(
+    baseName + ' - Rev ' + normalizeRevision(checklist.revision) + ' - ' + timestamp + '.xlsx',
+  ).slice(0, 160);
+
+  var spreadsheet = null;
+  try {
+    spreadsheet = SpreadsheetApp.create('AFL Relatório - ' + checklist.title);
+    var sheet = spreadsheet.getSheets()[0];
+    sheet.setName(checklist.isMicrowave && checklist.end ? 'FAM PONTA ' + checklist.end : 'Relatório');
+    sheet.setHiddenGridlines(true);
+
+    // Larguras de coluna iguais às do modelo (A..AD).
+    var widths = [
+      2.9, 2.9, 3.7, 2.9, 5.7, 7.3, 2.9, 2.9, 3.4, 2.9, 2.9, 2.9, 2.9, 7.9, 7.9,
+      3.0, 7.7, 3.0, 3.0, 3.0, 7.1, 9.1, 3.0, 3.0, 3.0, 3.0, 3.0, 3.0, 2.9, 8.7,
+    ];
+    for (var c = 0; c < widths.length; c += 1) {
+      sheet.setColumnWidth(c + 1, Math.round(widths[c] * 7.2));
+    }
+
+    var thin = SpreadsheetApp.BorderStyle.SOLID;
+    var border = '#808080';
+    var styleRange = function (range, opts) {
+      if (opts.bg) range.setBackground(opts.bg);
+      if (opts.color) range.setFontColor(opts.color);
+      if (opts.size) range.setFontSize(opts.size);
+      if (opts.bold !== undefined) range.setFontWeight(opts.bold ? 'bold' : 'normal');
+      if (opts.align) range.setHorizontalAlignment(opts.align);
+      if (opts.valign) range.setVerticalAlignment(opts.valign);
+      if (opts.wrap !== undefined) range.setWrap(opts.wrap);
+      if (opts.border) range.setBorder(true, true, true, true, true, true, border, thin);
+      return range;
+    };
+    var writeMerge = function (r1, c1, r2, c2, value, opts) {
+      var range = sheet.getRange(r1, c1, r2 - r1 + 1, c2 - c1 + 1).merge();
+      range.setValue(value || '');
+      styleRange(range, opts || {});
+      return range;
+    };
+    var setRowHeights = function (startRow, count, height) {
+      for (var i = 0; i < count; i += 1) {
+        sheet.setRowHeight(startRow + i, height);
+      }
+    };
+
+    // Cabeçalho do modelo: logos laterais, título central.
+    writeMerge(1, 1, 3, 6, '', { align: 'center', valign: 'middle' });
+    writeMerge(1, 7, 3, 22, 'Relatório Instalação', {
+      size: 20,
+      bold: true,
+      align: 'center',
+      valign: 'middle',
+      border: true,
+    });
+    writeMerge(1, 23, 3, 28, '', { align: 'center', valign: 'middle' });
+    setRowHeights(1, 3, 15);
+    try {
+      var leftLogo = sheet.insertImage(
+        Utilities.newBlob(Utilities.base64Decode(MODEL_LEFT_LOGO_BASE64), 'image/png', 'logo-left.png'),
+        1,
+        1,
+        4,
+        2,
+      );
+      leftLogo.setWidth(200);
+      leftLogo.setHeight(72);
+    } catch (error) {
+      // Segue sem o logo esquerdo.
+    }
+    try {
+      var rightLogo = sheet.insertImage(
+        Utilities.newBlob(Utilities.base64Decode(MODEL_RIGHT_LOGO_BASE64), 'image/png', 'logo-right.png'),
+        23,
+        1,
+        4,
+        2,
+      );
+      rightLogo.setWidth(150);
+      rightLogo.setHeight(40);
+    } catch (error) {
+      // Segue sem o logo direito.
+    }
+
+    // Cabeçalho com apenas OC, SITEID, END ID e VERSÃO (como no modelo).
+    writeMerge(5, 1, 6, 6, 'OC', { bg: '#f4f4f4', size: 9, bold: true, valign: 'middle', border: true });
+    writeMerge(5, 7, 6, 12, checklist.oc || 'Não informado', { size: 10, bold: true, valign: 'middle', border: true });
+    writeMerge(5, 13, 6, 16, 'SITEID', { bg: '#f4f4f4', size: 9, bold: true, valign: 'middle', border: true });
+    writeMerge(5, 17, 6, 20, checklist.siteId || 'Não informado', { size: 10, bold: true, valign: 'middle', border: true });
+    writeMerge(5, 21, 6, 22, 'END ID', { bg: '#f4f4f4', size: 9, bold: true, valign: 'middle', border: true });
+    writeMerge(5, 23, 6, 28, checklist.endId || 'Não informado', { size: 10, bold: true, valign: 'middle', border: true });
+    writeMerge(7, 23, 7, 28, 'VERSÃO 5.1 - Rev ' + normalizeRevision(checklist.revision), {
+      size: 9,
+      bold: true,
+      align: 'right',
+      valign: 'middle',
+    });
+    setRowHeights(5, 3, 15);
+
+    // Instruções e recomendações (linhas 8 a 14, como no modelo).
+    writeMerge(8, 1, 8, 28, 'Instruções e recomendações', { size: 10, bold: true, valign: 'middle' });
+    var instructions = [
+      'Fotos do Antes e Depois com mesmo ângulo.',
+      'Fotos georeferenciadas (latitude e longitude)',
+      'Fotos com data e hora',
+      'As fotos deverão estar nítidas e com resolução suficiente para identificação dos equipamentos.',
+      'Sempre manter a limpeza do site e evidenciar.',
+      'Quaisquer anormalidades, deteriorações e divergências encontradas ao chegar ao site deverão ser relatadas por escrito e evidenciadas na aba Anormalidades Encontradas.',
+    ];
+    instructions.forEach(function (text, index) {
+      writeMerge(9 + index, 1, 9 + index, 28, text, {
+        size: 9,
+        wrap: true,
+        valign: 'middle',
+      });
+      sheet.setRowHeight(9 + index, index === instructions.length - 1 ? 28.5 : 15);
+    });
+
+    var row = 16;
+    var items = checklist.items;
+    var index = 0;
+    var currentSection = '';
+    var titleRows = 2;
+    var photoRows = 14;
+
+    while (index < items.length) {
+      var firstItem = items[index];
+      var section = firstItem.section || 'Geral';
+      if (section !== currentSection) {
+        currentSection = section;
+        writeMerge(row, 1, row + 1, 28, currentSection.toUpperCase(), {
+          bg: '#d9d9d9',
+          size: 10,
+          bold: true,
+          align: 'center',
+          valign: 'middle',
+          border: true,
+        });
+        setRowHeights(row, 2, 14.1);
+        row += 3;
+      }
+
+      var pair = [];
+      while (pair.length < 2 && index < items.length && (items[index].section || 'Geral') === currentSection) {
+        pair.push(items[index]);
+        index += 1;
+      }
+
+      // Bloco de foto/evidência (14 linhas) seguido da barra azul com o título (2 linhas), como no modelo.
+      var photoStart = row;
+      for (var s = 0; s < 2; s += 1) {
+        var item = pair[s];
+        var startCol = s === 0 ? 1 : 16;
+        var endCol = s === 0 ? 14 : 28;
+        var blockRange = sheet.getRange(photoStart, startCol, photoRows, endCol - startCol + 1).merge();
+        blockRange.setBorder(true, true, true, true, true, true, '#161616', thin);
+        if (!item) continue;
+        var type = normalizeEvidenceType(item.evidenceType);
+        var sectionName = (item.section || '').toLowerCase();
+        var placeholder = sectionName.indexOf('informações') === 0 ? 'INFORMAÇÕES GERAIS' : 'OBRA CIVIL';
+        if (type === 'text' || type === 'yesno' || type === 'quantity') {
+          blockRange
+            .setValue(pdfEvidenceText(item))
+            .setWrap(true)
+            .setHorizontalAlignment('center')
+            .setVerticalAlignment('middle')
+            .setFontSize(11);
+          continue;
+        }
+        var photoAttachments = (item.attachments || []).filter(function (attachment) {
+          return attachment.kind === 'image' && attachment.driveFileId;
+        });
+        var inserted = 0;
+        photoAttachments.forEach(function (attachment) {
+          if (inserted >= 3) return;
+          try {
+            var blob = DriveApp.getFileById(attachment.driveFileId).getBlob();
+            var imgWidth = inserted === 0 && photoAttachments.length === 1 ? 220 : 130;
+            var imgHeight = inserted === 0 && photoAttachments.length === 1 ? 140 : 92;
+            var offsetX = photoAttachments.length === 1 ? 100 : 8 + inserted * 136;
+            var image = sheet.insertImage(blob, startCol, photoStart, offsetX, 8);
+            image.setWidth(imgWidth);
+            image.setHeight(imgHeight);
+            inserted += 1;
+          } catch (error) {
+            // Segue sem a imagem que falhou.
+          }
+        });
+        if (inserted === 0) {
+          blockRange
+            .setValue(placeholder)
+            .setWrap(true)
+            .setHorizontalAlignment('center')
+            .setVerticalAlignment('middle')
+            .setFontColor('#161616')
+            .setFontSize(11)
+            .setFontWeight('normal');
+        }
+      }
+      setRowHeights(photoStart, photoRows, 12.75);
+      row += photoRows;
+
+      // Barra azul com o título do item (2 linhas mescladas) — colunas A:N e P:AB.
+      for (var t = 0; t < 2; t += 1) {
+        var sideItem = pair[t];
+        var titleStart = t === 0 ? 1 : 16;
+        var titleEnd = t === 0 ? 14 : 28;
+        writeMerge(row, titleStart, row + titleRows - 1, titleEnd, sideItem ? sideItem.title : '', {
+          bg: '#1f3864',
+          color: '#ffffff',
+          size: 10,
+          bold: false,
+          wrap: true,
+          align: 'left',
+          valign: 'middle',
+          border: true,
+        });
+      }
+      setRowHeights(row, titleRows, 12.75);
+      row += titleRows;
+      sheet.setRowHeight(row, 12.75);
+      row += 1;
+    }
+
+
+    var generalAttachments = checklist.attachments || [];
+    if (generalAttachments.length > 0) {
+      writeMerge(row, 1, row + 1, 28, 'ANEXOS DO RELATÓRIO', {
+        bg: '#d9d9d9',
+        size: 10,
+        bold: true,
+        align: 'center',
+        valign: 'middle',
+        border: true,
+      });
+      setRowHeights(row, 2, 14.1);
+      row += 3;
+      generalAttachments.forEach(function (attachment) {
+        writeMerge(row, 1, row, 28, attachment.fileName, {
+          size: 9,
+          valign: 'middle',
+          border: true,
+        });
+        sheet.setRowHeight(row, 15);
+        row += 1;
+      });
+    }
+
+    // Configuração de impressão próxima ao modelo (A4 retrato, escala 77%, margens).
+    try {
+      var pageSetup = sheet.getPageSetup ? sheet.getPageSetup() : null;
+      if (pageSetup) {
+        pageSetup.setPaperSize ? pageSetup.setPaperSize(9) : null;
+      }
+    } catch (ignored) {
+      // Configuração de impressão é opcional.
+    }
+
+    SpreadsheetApp.flush();
+    var tempFile = DriveApp.getFileById(spreadsheet.getId());
+    var xlsxBlob = tempFile.getAs('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    xlsxBlob.setName(fileName);
+    var folder = getChecklistExportFolder(checklist);
+    var file = folder.createFile(xlsxBlob);
+    shareExportFile(file);
+    tempFile.setTrashed(true);
+
+    var result = {
+      fileName: fileName,
+      url: file.getUrl(),
+      downloadUrl: 'https://drive.google.com/uc?export=download&id=' + file.getId(),
+      size: file.getSize(),
+      createdAt: nowIso(),
+    };
+    withLock(function () {
+      logHistory(actor, 'checklist.xlsx_exported', 'checklist', checklist.id, checklist.title, {
+        fileName: fileName,
+        size: result.size,
+      });
+    });
+    return result;
+  } catch (error) {
+    if (spreadsheet) {
+      try {
+        DriveApp.getFileById(spreadsheet.getId()).setTrashed(true);
+      } catch (ignored) {
+        // Ignora falha ao remover a planilha temporária.
+      }
+    }
+    if (error && error.message && error.message.indexOf('Relatório não encontrado') !== -1) throw error;
+    throw new Error('Não foi possível gerar o XLSX: ' + errorMessage(error));
+  }
 }
 
 function getWebAppBaseUrl() {

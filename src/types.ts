@@ -75,6 +75,7 @@ export interface Checklist {
   revision: string;
   isMicrowave: boolean;
   end: ChecklistEnd;
+  endId: string;
   linkKey: string;
   createdAt: string;
   updatedAt: string;
@@ -126,6 +127,7 @@ export interface ChecklistInput {
   notes?: string;
   microwave?: boolean;
   end?: ChecklistEnd;
+  endId?: string;
   linkKey?: string;
   actor?: string;
 }
@@ -139,6 +141,7 @@ export interface ChecklistUpdateInput {
   siteId?: string;
   assignee?: string;
   notes?: string;
+  endId?: string;
   linkKey?: string;
   actor?: string;
 }
@@ -183,6 +186,8 @@ export interface ChecklistPdfExport {
   createdAt: string;
 }
 
+export type ChecklistXlsxExport = ChecklistPdfExport;
+
 export interface ExportPart {
   index: number;
   size: number;
@@ -214,6 +219,7 @@ export interface ExportChecklistSummary {
   revision?: string;
   isMicrowave?: boolean;
   end?: ChecklistEnd;
+  endId?: string;
   linkKey?: string;
   createdAt: string;
   completedAt: string;
@@ -274,6 +280,7 @@ export interface ChecklistApi {
   deleteAttachment(input: DeleteAttachmentInput): Promise<Checklist>;
   exportChecklist(id: string, actor?: string): Promise<ChecklistExport>;
   exportChecklistPdf(id: string, actor?: string): Promise<ChecklistPdfExport>;
+  exportChecklistXlsx(id: string, actor?: string): Promise<ChecklistXlsxExport>;
   getExport(token: string): Promise<PublicExport | null>;
   getExportPart(token: string, part: number): Promise<ExportPartResult>;
   completeChecklist(id: string, actor?: string): Promise<Checklist>;

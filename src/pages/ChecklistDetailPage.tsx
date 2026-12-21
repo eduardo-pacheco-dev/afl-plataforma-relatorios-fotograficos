@@ -69,6 +69,7 @@ export function ChecklistDetailPage() {
     deleteChecklist,
     exportChecklist,
     exportChecklistPdf,
+    exportChecklistXlsx,
   } = useData();
   const { notify } = useNotifications();
   const checklist = id ? getChecklist(id) : undefined;
@@ -92,6 +93,7 @@ export function ChecklistDetailPage() {
   const [editAflCode, setEditAflCode] = useState('');
   const [editOc, setEditOc] = useState('');
   const [editSiteId, setEditSiteId] = useState('');
+  const [editEndId, setEditEndId] = useState('');
   const [editAssignee, setEditAssignee] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const [editLinkKey, setEditLinkKey] = useState('');
@@ -104,6 +106,9 @@ export function ChecklistDetailPage() {
   const [pdfExporting, setPdfExporting] = useState(false);
   const [pdfResult, setPdfResult] = useState<ChecklistPdfExport | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
+  const [xlsxExporting, setXlsxExporting] = useState(false);
+  const [xlsxResult, setXlsxResult] = useState<ChecklistPdfExport | null>(null);
+  const [xlsxError, setXlsxError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const summary = (() => {
@@ -261,6 +266,7 @@ export function ChecklistDetailPage() {
     setEditAflCode(checklist.aflCode);
     setEditOc(checklist.oc);
     setEditSiteId(checklist.siteId);
+    setEditEndId(checklist.endId || '');
     setEditAssignee(checklist.assignee);
     setEditNotes(checklist.notes);
     setEditLinkKey(checklist.linkKey || '');
@@ -280,6 +286,7 @@ export function ChecklistDetailPage() {
         aflCode: editAflCode,
         oc: editOc,
         siteId: editSiteId,
+        endId: editEndId,
         assignee: editAssignee,
         notes: editNotes,
         linkKey: editLinkKey,
@@ -401,6 +408,22 @@ export function ChecklistDetailPage() {
     }
   };
 
+  const handleExportXlsx = async () => {
+    setXlsxExporting(true);
+    setXlsxError(null);
+    try {
+      const result = await exportChecklistXlsx(checklist.id);
+      setXlsxResult(result);
+      notify('success', 'Planilha XLSX gerada', result.fileName);
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Não foi possível gerar o XLSX.';
+      setXlsxError(message);
+      notify('error', 'Falha ao gerar XLSX', message);
+    } finally {
+      setXlsxExporting(false);
+    }
+  };
+
   const copyExportLink = async () => {
     if (!exportResult) return;
     const pageUrl =
@@ -454,6 +477,14 @@ export function ChecklistDetailPage() {
             disabled={pdfExporting}
           >
             {pdfExporting ? 'Gerando PDF…' : 'Exportar PDF'}
+          </Button>
+          <Button
+            kind="tertiary"
+            renderIcon={Download}
+            onClick={() => void handleExportXlsx()}
+            disabled={xlsxExporting}
+          >
+            {xlsxExporting ? 'Gerando XLSX…' : 'Exportar XLSX'}
           </Button>
           <Button kind="tertiary" renderIcon={Edit} onClick={openEdit}>
             Editar
@@ -550,6 +581,47 @@ export function ChecklistDetailPage() {
         </div>
       )}
 
+      {xlsxError && (
+        <InlineNotification
+          kind="error"
+          title="Não foi possível gerar o XLSX"
+          subtitle={xlsxError}
+          lowContrast
+          onCloseButtonClick={() => setXlsxError(null)}
+          className="page-notification"
+        />
+      )}
+
+      {xlsxResult && (
+        <div className="pdf-result-bar">
+          <span>
+            <strong>XLSX gerado:</strong> {xlsxResult.fileName} · {formatFileSize(xlsxResult.size)}
+          </span>
+          <div className="pdf-result-actions">
+            <Button
+              kind="primary"
+              size="sm"
+              renderIcon={Download}
+              href={xlsxResult.downloadUrl}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Baixar XLSX
+            </Button>
+            <Button
+              kind="ghost"
+              size="sm"
+              renderIcon={Launch}
+              href={xlsxResult.url}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Abrir no Drive
+            </Button>
+          </div>
+        </div>
+      )}
+
       <Tile className="progress-panel">
         <div className="progress-copy">
           <p className="progress-label">Progresso da avaliação</p>
@@ -619,6 +691,13 @@ export function ChecklistDetailPage() {
                   maxLength={80}
                   onChange={(event) => setEditSiteId(event.target.value)}
                 />
+                <TextInput
+                  id="edit-checklist-end-id"
+                  labelText="END ID"
+                  value={editEndId}
+                  maxLength={80}
+                  onChange={(event) => setEditEndId(event.target.value)}
+                />
                 {checklist.isMicrowave && (
                   <TextInput
                     id="edit-checklist-link-key"
@@ -682,6 +761,10 @@ export function ChecklistDetailPage() {
               <div>
                 <dt>Site ID</dt>
                 <dd>{checklist.siteId || 'Não informado'}</dd>
+              </div>
+              <div>
+                <dt>END ID</dt>
+                <dd>{checklist.endId || 'Não informado'}</dd>
               </div>
               <div>
                 <dt>Responsável</dt>

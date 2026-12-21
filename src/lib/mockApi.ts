@@ -6,6 +6,7 @@ import type {
   ChecklistInput,
   ChecklistPdfExport,
   ChecklistUpdateInput,
+  ChecklistXlsxExport,
   CommentInput,
   DeleteAttachmentInput,
   ExportPartResult,
@@ -69,6 +70,136 @@ function withEvidenceDefaults(
     minCount: 0,
     maxCount: 0,
   }));
+}
+
+const MICROWAVE_TEMPLATE_SECTIONS: Array<{ section: string; titles: string[] }> = [
+  {
+    section: 'Informações Gerais',
+    titles: [
+      '1.1 Placa do Site',
+      '1.2 Entrada do Site - Panorâmica',
+      '1.3.1 Área do Site',
+      '1.3.2 Área do Site',
+      '1.3.3 Área do Site',
+      '1.3.4 Área do Site',
+      '1.4 Gab Utiliz Aberto',
+      '1.5 IDU',
+      '1.6.RÉGUA DID',
+      '1.7 Alimentação da IDU',
+      '1.8 Disjuntor Via A - Capacidade',
+      '1.8.1 Disjuntor Via A - Etiqueta',
+      '1.9 Disjuntor Via B - Capacidade',
+      '1.9.1 Disjuntor Via B - Etiqueta',
+      '1.10 Etiqueta da IDU',
+      '1.11 Etiqueta ZTE da IDU',
+      '1.12 Id dos Tributários na IDU',
+      '1.13 Foto da PDU',
+      '1.14 Alarmes externos',
+      '1.14.1 Alarmes externos - Complementar 01',
+      '1.15 Cabo NMGT',
+      '1.16 ID dos cabos FI na IDU',
+      '1.16.1 ID dos cabos FI na IDU - Complementar 01',
+      '1.17 Proteção IDU',
+      '1.18 Aterramento da IDU (barra)',
+      '1.19 Foto do aterramento da IDU',
+      '1.20.Id dos Cabos FI (Indoor) (Com anilhas na direção do enlace)',
+      '1.20.1.Id dos Cabos FI (Indoor) (Com anilhas na direção do enlace)- Complementar 01',
+      '1.20.2.Id dos Cabos FI (Indoor) (Com anilhas na direção do enlace)- Complementar 02',
+      '1.21.Id cabos FI (Outdoor) (Com anilhas com direção do enlace)',
+      '1.21.1.Id cabos FI (Outdoor) (Com anilhas com direção do enlace) - Complementar 01',
+      '1.21.2.Id cabos FI (Outdoor) (Com anilhas com direção do enlace) - Complementar 02',
+      '1.22.Foto do crachá da IDU legível',
+      '1.23.Entrada do cabo de FI no Gabinete',
+      '1.24 Aterramento dos cabos FI e foto do aterramento na placa da torre',
+      '1.24.1 Aterramento dos cabos FI e foto do aterramento na placa da torre - Complementar 01',
+      '1.25 Esteiramento Horizontal (Evidenciar fixação com FEEDER CLAMP)',
+      '1.25.1 Esteiramento Horizontal (Evidenciar fixação com FEEDER CLAMP) - Complementar',
+      '1.26 Esteiramento Vertical (Evidenciar fixação com FEEDER CLAMP)',
+      '1.26.1 Esteiramento Vertical (Evidenciar fixação com FEEDER CLAMP) - Complementar',
+      '1.27.Antena Instalada',
+      '1.27.1 Antena Instalada - Complementar 01',
+      '1.28 Antena + barra Azimute',
+      '1.29 ODU Instalada',
+      '1.29.1 ODU Instalada - Complementar 01',
+      '1.29.2 ODU Instalada - Complementar 02',
+      '1.30 Proteção ODU',
+      '1.31 Etiqueta Anatel e da Antena',
+      '1.31.1.Etiqueta Anatel e da Antena - Complementar',
+      '1.32.Etiqueta ODU',
+      '1.32.1. Etiqueta ODU - Complementar 01',
+      '1.32.2. Etiqueta ODU - Complementar 02',
+      '1.32.3.Etiqueta ODU - Complementar 03',
+      '1.33 Aterramento da ODU',
+      '1.33.1 Aterramento da ODU - Complementar 01',
+      '1.33.2 Aterramento da ODU - Complementar 02',
+      '1.33.3.Aterramento da ODU - Complementar 03',
+      '1.34 Isolamento do cabo FI',
+      '1.34.1 Isolamento do cabo FI - Complementar 01',
+      '1.34.2 Isolamento do cabo FI - Complementar 02',
+      '1.34.3 Isolamento do cabo FI - Complementar 03',
+      '1.35 Acoplador',
+      '1.35.1 Acoplador - Complementar 01',
+      '1.36 Etiqueta do Acoplador e/ou híbrida',
+      '1.36.1 Etiqueta do Acoplador e/ou híbrida - Complementar',
+      '1.37 Cabo Flex na híbrida e na antena',
+      '1.37.1.Cabo Flex na híbrida e na antena - Complementar 01',
+      '1.37.2.Cabo Flex na híbrida e na antena - Complementar 02',
+      '1.37.3.Cabo Flex na híbrida e na antena - Complementar 03',
+      '1.38.Gab Utiliz Fechado',
+      '1.39.Número de série equipamento',
+      '1.39.1 Número de série equipamento',
+      '1.39.2 Número de série equipamento',
+      '1.39.3 Número de série equipamento',
+      '1.39.4 Número de série equipamento',
+      '1.39.5 Número de série equipamento',
+      '1.39.6 Número de série equipamento',
+      '1.39.7 Número de série equipamento',
+    ],
+  },
+  {
+    section: 'Fotos Antes da Instalação',
+    titles: [
+      'Fotos à partir do solo evidenciando o sistema irradiante (Contra Visada - SEM ZOOM) - Antes da instalação',
+      'Foto complementar - Antes da instalação',
+      'Fotos à partir do solo evidenciando o sistema irradiante (Contra Visada - COM ZOOM) - Antes da instalação',
+      'Foto complementar - Antes da instalação',
+    ],
+  },
+  {
+    section: 'Fotos Depois da Instalação',
+    titles: [
+      'Fotos à partir do solo evidenciando o sistema irradiante (Contra Visada - COM ZOOM) - Depois da instalação',
+      'Foto Complementar - Depois da instalação',
+      'Foto mostrando a trena indicando a faixa de altura onde a antena está instalada',
+      'Foto evidenciando a limpeza do Site',
+      'Foto evidenciando a limpeza do site',
+      'Foto evidenciando a limpeza do site',
+      'Foto lixo/equipamento - fora responsabilidade vendor',
+      'Foto lixo/equipamento - fora responsabilidade vendor',
+      'Foto lixo/equipamento - fora responsabilidade vendor',
+      'Foto lixo/equipamento - fora responsabilidade vendor',
+    ],
+  },
+];
+
+function buildMicrowaveTemplateItems(): TemplateItem[] {
+  const items: TemplateItem[] = [];
+  MICROWAVE_TEMPLATE_SECTIONS.forEach((group) => {
+    group.titles.forEach((title) => {
+      items.push({
+        id: `ti-mic-${items.length}`,
+        section: group.section,
+        title,
+        description: '',
+        required: true,
+        evidenceType: 'photo',
+        minCount: 1,
+        maxCount: 0,
+        order: items.length,
+      });
+    });
+  });
+  return items;
 }
 
 function seedData(): DemoData {
@@ -206,6 +337,8 @@ function seedData(): DemoData {
     },
   ]);
 
+  const microwaveItems = buildMicrowaveTemplateItems();
+
   const templates: Template[] = [
     {
       id: 'tpl-documentacao',
@@ -224,6 +357,15 @@ function seedData(): DemoData {
       createdAt: daysAgo(15),
       updatedAt: daysAgo(1, 11),
       items: releaseItems,
+    },
+    {
+      id: 'tpl-microwave',
+      name: 'Relatório de Microwave - Padrão',
+      description: 'Modelo FAM de instalação com Ponta A e Ponta B, itens numerados e fotos em duas colunas.',
+      category: 'Instalação',
+      createdAt: daysAgo(10),
+      updatedAt: daysAgo(0, 8),
+      items: microwaveItems,
     },
   ];
 
@@ -252,6 +394,7 @@ function seedData(): DemoData {
     revision: 'A',
     isMicrowave: false,
     end: '',
+    endId: '',
     linkKey: '',
     createdAt: daysAgo(2, 10),
     updatedAt: daysAgo(0, 9),
@@ -339,7 +482,22 @@ function load(): DemoData {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as DemoData;
-      if (parsed && Array.isArray(parsed.templates)) return parsed;
+      if (parsed && Array.isArray(parsed.templates)) {
+        if (!parsed.templates.some((template) => template.id === 'tpl-microwave')) {
+          parsed.templates.push({
+            id: 'tpl-microwave',
+            name: 'Relatório de Microwave - Padrão',
+            description:
+              'Modelo FAM de instalação com Ponta A e Ponta B, itens numerados e fotos em duas colunas.',
+            category: 'Instalação',
+            createdAt: new Date().toISOString(),
+            updatedAt: new Date().toISOString(),
+            items: buildMicrowaveTemplateItems(),
+          });
+          persist(parsed);
+        }
+        return parsed;
+      }
     }
   } catch {
     // A demo data inválida é substituída pelo seed abaixo.
@@ -507,6 +665,91 @@ function buildSimplePdf(lines: string[]): Uint8Array {
   return bytes;
 }
 
+function xmlEscape(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function xlsxColumn(index: number): string {
+  let result = '';
+  let current = index + 1;
+  while (current > 0) {
+    const remainder = (current - 1) % 26;
+    result = String.fromCharCode(65 + remainder) + result;
+    current = Math.floor((current - 1) / 26);
+  }
+  return result;
+}
+
+function buildModelXlsx(rows: string[][]): Uint8Array {
+  const sheetRows = rows
+    .map((row, rowIndex) => {
+      const cells = row
+        .map((value, columnIndex) => {
+          const ref = `${xlsxColumn(columnIndex)}${rowIndex + 1}`;
+          const style = rowIndex === 0 ? ' s="1"' : '';
+          return `<c r="${ref}" t="inlineStr"${style}><is><t xml:space="preserve">${xmlEscape(value)}</t></is></c>`;
+        })
+        .join('');
+      return `<row r="${rowIndex + 1}">${cells}</row>`;
+    })
+    .join('');
+  const sheetXml =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<cols><col min="1" max="1" width="42" customWidth="1"/><col min="2" max="2" width="42" customWidth="1"/>' +
+    '<col min="3" max="3" width="4" customWidth="1"/><col min="4" max="4" width="42" customWidth="1"/>' +
+    '<col min="5" max="5" width="42" customWidth="1"/></cols>' +
+    `<sheetData>${sheetRows}</sheetData></worksheet>`;
+  const files: Record<string, Uint8Array> = {
+    '[Content_Types].xml': new TextEncoder().encode(
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Default Extension="xml" ContentType="application/xml"/>' +
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+        '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+        '</Types>',
+    ),
+    '_rels/.rels': new TextEncoder().encode(
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+        '</Relationships>',
+    ),
+    'xl/workbook.xml': new TextEncoder().encode(
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+        '<sheets><sheet name="Relatório" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    ),
+    'xl/_rels/workbook.xml.rels': new TextEncoder().encode(
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+        '</Relationships>',
+    ),
+    'xl/styles.xml': new TextEncoder().encode(
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+        '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+        '<fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font></fonts>' +
+        '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>' +
+        '<borders count="1"><border/></borders>' +
+        '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+        '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>' +
+        '<xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs>' +
+        '</styleSheet>',
+    ),
+    'xl/worksheets/sheet1.xml': new TextEncoder().encode(sheetXml),
+  };
+  return zipSync(files, { level: 6 });
+}
+
 function exportStamp(date: Date): string {
   const pad = (value: number) => String(value).padStart(2, '0');
   return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(
@@ -647,6 +890,7 @@ export const mockApi: ChecklistApi = {
       revision: 'A',
       isMicrowave: Boolean(input.microwave),
       end: input.end === 'A' || input.end === 'B' ? input.end : '',
+      endId: (input.endId || '').trim(),
       linkKey: input.microwave ? (input.linkKey || '').trim() : '',
       createdAt: now,
       updatedAt: now,
@@ -687,6 +931,7 @@ export const mockApi: ChecklistApi = {
         siteId: checklist.siteId,
         isMicrowave: checklist.isMicrowave,
         end: checklist.end,
+        endId: checklist.endId || '',
         linkKey: checklist.linkKey || '',
       },
     });
@@ -708,6 +953,7 @@ export const mockApi: ChecklistApi = {
     checklist.siteId = (input.siteId || '').trim();
     checklist.assignee = (input.assignee || '').trim();
     checklist.notes = (input.notes || '').trim();
+    if (input.endId !== undefined) checklist.endId = input.endId.trim();
     if (checklist.isMicrowave && input.linkKey !== undefined) {
       checklist.linkKey = input.linkKey.trim();
     }
@@ -1090,6 +1336,7 @@ export const mockApi: ChecklistApi = {
             revision: normalizeRevision(checklist.revision),
             isMicrowave: Boolean(checklist.isMicrowave),
             end: checklist.end || '',
+            endId: checklist.endId || '',
             linkKey: checklist.linkKey || '',
             createdAt: checklist.createdAt,
             updatedAt: checklist.updatedAt,
@@ -1141,6 +1388,7 @@ export const mockApi: ChecklistApi = {
         revision: normalizeRevision(checklist.revision),
         isMicrowave: Boolean(checklist.isMicrowave),
         end: checklist.end || '',
+        endId: checklist.endId || '',
         linkKey: checklist.linkKey || '',
         createdAt: checklist.createdAt,
         completedAt: checklist.completedAt,
@@ -1205,29 +1453,15 @@ export const mockApi: ChecklistApi = {
     if (!checklist) throw new Error('Relatório não encontrado.');
 
     const lines: string[] = [
-      'RELATORIO FOTOGRAFICO',
+      'Relatorio Instalacao',
       '',
-      `Titulo: ${checklist.title}`,
-      `Cliente: ${checklist.client || 'Nao informado'}`,
-      `AFL Code: ${checklist.aflCode || 'Nao informado'}`,
       `OC: ${checklist.oc || 'Nao informado'}`,
-      `Site ID: ${checklist.siteId || 'Nao informado'}`,
-      `Responsavel: ${checklist.assignee || 'Nao informado'}`,
-      `Template: ${checklist.templateName}`,
-      `Revisao: Rev ${normalizeRevision(checklist.revision)}`,
-      `Status: ${checklist.status === 'concluido' ? 'Concluido' : 'Em andamento'}`,
-    ];
-    if (checklist.isMicrowave) {
-      lines.push(`Microwave: Sim - Ponta ${checklist.end || '-'}`);
-      lines.push(`Chave do enlace: ${checklist.linkKey || 'Nao informada'}`);
-    }
-    lines.push(
-      `Criado em: ${exportDateLabel(checklist.createdAt)}`,
-      `Ultima atualizacao: ${exportDateLabel(checklist.updatedAt)}`,
-      `Conclusao: ${checklist.completedAt ? exportDateLabel(checklist.completedAt) : 'Ainda nao concluido'}`,
+      `SITEID: ${checklist.siteId || 'Nao informado'}`,
+      `END ID: ${checklist.endId || 'Nao informado'}`,
+      `VERSÃO 5.1 - Rev ${normalizeRevision(checklist.revision)}`,
       '',
       'ITENS',
-    );
+    ];
 
     let currentSection = '';
     checklist.items.forEach((item, index) => {
@@ -1279,6 +1513,100 @@ export const mockApi: ChecklistApi = {
       size: blob.size,
       createdAt,
     } satisfies ChecklistPdfExport;
+  },
+
+  async exportChecklistXlsx(id, actor) {
+    await wait();
+    const data = load();
+    const checklist = data.checklists.find((item) => item.id === id);
+    if (!checklist) throw new Error('Relatório não encontrado.');
+
+    const rows: string[][] = [
+      ['Relatório Instalação'],
+      [],
+      [
+        'OC',
+        checklist.oc || '',
+        '',
+        'SITEID',
+        checklist.siteId || '',
+        '',
+        'END ID',
+        checklist.endId || '',
+        '',
+        'VERSÃO 5.1 - Rev',
+        normalizeRevision(checklist.revision),
+      ],
+      [],
+      ['Instruções e recomendações'],
+      ['Fotos do Antes e Depois com mesmo ângulo.'],
+      ['Fotos georeferenciadas (latitude e longitude)'],
+      ['Fotos com data e hora'],
+      ['As fotos deverão estar nítidas e com resolução suficiente para identificação dos equipamentos.'],
+      ['Sempre manter a limpeza do site e evidenciar.'],
+      ['Quaisquer anormalidades, deteriorações e divergências encontradas ao chegar ao site deverão ser relatadas por escrito e evidenciadas na aba Anormalidades Encontradas.'],
+      [],
+    ];
+
+    let currentSection = '';
+    const prepared = checklist.items.map((item, index) => {
+      const type = normalizeEvidenceType(item.evidenceType);
+      const statusLabel =
+        item.status === 'aprovado' ? 'Aprovado' : item.status === 'reprovado' ? 'Reprovado' : 'Pendente';
+      const evidence =
+        type === 'text' || type === 'yesno' || type === 'quantity'
+          ? item.comment || 'N/A'
+          : (item.attachments || []).map((attachment) => attachment.fileName).join(' | ') || 'N/A';
+      return { item, index, statusLabel, evidence };
+    });
+    for (let index = 0; index < prepared.length; index += 2) {
+      const left = prepared[index];
+      const right = prepared[index + 1];
+      if (left.item.section !== currentSection) {
+        currentSection = left.item.section;
+        rows.push([]);
+        rows.push([currentSection]);
+      }
+      rows.push([left.item.title, '', '', right ? right.item.title : '']);
+      rows.push([
+        `${left.statusLabel} — ${left.evidence}`,
+        '',
+        '',
+        right ? `${right.statusLabel} — ${right.evidence}` : '',
+      ]);
+    }
+
+    const zipped = buildModelXlsx(rows);
+    const blob = new Blob([zipped], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const now = new Date();
+    const baseName = [checklist.aflCode, checklist.oc, checklist.siteId, checklist.title]
+      .filter((value) => value.trim() !== '')
+      .join(' - ');
+    const fileName = safeFileName(
+      `${baseName || checklist.id} - Rev ${normalizeRevision(checklist.revision)} - ${exportStamp(now)}.xlsx`,
+    ).slice(0, 160);
+    const createdAt = now.toISOString();
+
+    history(data, {
+      actor: actor || DEFAULT_ACTOR,
+      action: 'checklist.xlsx_exported',
+      entityType: 'checklist',
+      entityId: checklist.id,
+      entityName: checklist.title,
+      details: { fileName, size: blob.size },
+    });
+    persist(data);
+
+    return {
+      fileName,
+      url,
+      downloadUrl: url,
+      size: blob.size,
+      createdAt,
+    } satisfies ChecklistXlsxExport;
   },
 
   async getExport(token) {

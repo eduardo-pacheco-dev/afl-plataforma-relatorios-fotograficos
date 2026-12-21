@@ -56,6 +56,10 @@ export function ChecklistCard({ checklist, onOpen, onDelete, compact = false }: 
           {checklist.siteId || '—'}
         </span>
         <span>
+          <span className="identifier-label">END ID</span>
+          {checklist.endId || '—'}
+        </span>
+        <span>
           <span className="identifier-label">Revisão</span>
           {formatRevision(checklist.revision)}
         </span>

@@ -14,6 +14,7 @@ import type {
   ChecklistInput,
   ChecklistPdfExport,
   ChecklistUpdateInput,
+  ChecklistXlsxExport,
   CommentInput,
   DeleteAttachmentInput,
   HistoryEntry,
@@ -44,6 +45,7 @@ interface DataContextValue {
   deleteAttachment: (input: DeleteAttachmentInput) => Promise<Checklist>;
   exportChecklist: (id: string) => Promise<ChecklistExport>;
   exportChecklistPdf: (id: string) => Promise<ChecklistPdfExport>;
+  exportChecklistXlsx: (id: string) => Promise<ChecklistXlsxExport>;
   completeChecklist: (id: string) => Promise<Checklist>;
   reopenChecklist: (id: string) => Promise<Checklist>;
   deleteChecklist: (id: string) => Promise<void>;
@@ -206,6 +208,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [actor, refreshHistory],
   );
 
+  const exportChecklistXlsx = useCallback(
+    async (id: string) => {
+      const result = await api.exportChecklistXlsx(id, actor);
+      await refreshHistory();
+      return result;
+    },
+    [actor, refreshHistory],
+  );
+
   const completeChecklist = useCallback(
     async (id: string) => {
       const updated = await api.completeChecklist(id, actor);
@@ -259,6 +270,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       deleteAttachment,
       exportChecklist,
       exportChecklistPdf,
+      exportChecklistXlsx,
       completeChecklist,
       reopenChecklist,
       deleteChecklist,
@@ -284,6 +296,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       deleteAttachment,
       exportChecklist,
       exportChecklistPdf,
+      exportChecklistXlsx,
       completeChecklist,
       reopenChecklist,
       deleteChecklist,

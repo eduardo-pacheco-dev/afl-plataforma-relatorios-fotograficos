@@ -8,14 +8,16 @@ Aplicação de relatórios com templates reutilizáveis, aprovação/reprovaçã
 
 - **Templates de relatório** com nome, categoria, descrição, seções e itens (obrigatórios ou não), com **tipo de evidência** por item — **Foto**, **Vídeo**, **Documento**, **Texto**, **Sim ou Não** ou **Quantidade** — e **quantidade mínima e máxima** (`0` = sem mínimo / sem limite) para os tipos de anexo/texto/quantidade.
 - **Relatórios fotográficos gerados a partir de templates**, com cópia independente dos itens, **título gerado automaticamente** (template + cliente + AFL Code + OC + Site ID), edição posterior de título, responsável e observações.
-- **Opção Microwave na criação**: ao marcar o check **Microwave**, são gerados automaticamente dois relatórios com os mesmos dados — um para a **Ponta A** e outro para a **Ponta B** —, com campos separados de **Site ID da Ponta A** e **Site ID da Ponta B** e o campo **Chave do enlace** (sufixo no título e identificação na listagem, no detalhe e na exportação).
+- **Opção Microwave na criação**: ao marcar o check **Microwave**, são gerados automaticamente dois relatórios com os mesmos dados — um para a **Ponta A** e outro para a **Ponta B** —, com campos separados de **Site ID** e **END ID** para cada ponta e o campo **Chave do enlace** (sufixo no título e identificação na listagem, no detalhe e na exportação). O campo **END ID** também está disponível para relatórios normais, na criação, edição e exportações.
 - **Identificação operacional** do relatório com **Cliente**, **AFL Code**, **OC** e **Site ID**, exibida na listagem e no detalhe.
 - **Versionamento automático por revisão**: o relatório inicia na **Rev A** e cada reabertura gera a próxima revisão (**Rev B**, **Rev C**… até **Z**, depois **AA**, **AB**…), exibida na listagem, no detalhe, na página externa de exportação e nos arquivos exportados.
 - **Três modos de visualização**: tabela, cartões e quadro Kanban, com preferência salva no navegador.
 - **Filtros e classificação**: por status, com reprovações, busca textual e classificação por título, AFL Code, progresso, status ou atualização.
 - **Tabela paginada** com 10, 15, 25 ou 50 relatórios por página e cabeçalhos ordenáveis.
 - **Exportação ao concluir**: gera um ZIP (ou partes ZIP de até 40 MB para exportações grandes) com todos os anexos, `resumo.csv` e `checklist.json`, salvo no Drive, com uma **página externa de download** e link compartilhável.
-- **Exportação em PDF**: botão **Exportar PDF** gera um PDF do relatório (dados de identificação, revisão, itens, status, motivos, comentários e fotos dos itens) salvo no Drive, com link para download, disponível a qualquer momento.
+- **Exportação em PDF**: botão **Exportar PDF** gera um PDF no modelo FAM (cabeçalho “Relatório Instalação” com OC, SiteID, END ID e Versão/Revisão, instruções e recomendações, itens numerados em grade de duas colunas com fotos/evidências) salvo no Drive, com link para download, disponível a qualquer momento.
+- **Exportação em XLSX**: botão **Exportar XLSX** gera uma planilha no formato do modelo (cabeçalho, instruções, itens em duas colunas com fotos inseridas) salva no Drive, com link para download.
+- **Template padrão “Relatório de Microwave - Padrão”**: inclui as seções e os 92 itens numerados do modelo FAM (Informações Gerais, Fotos Antes da Instalação e Fotos Depois da Instalação), com evidência do tipo Foto (mínimo 1).
 - **Aprovação e reprovação** de cada item; a reprovação exige um motivo e a aprovação exige respeitar a evidência mínima definida no template.
 - **Evidências por tipo**: itens de foto aceitam apenas imagens, de vídeo apenas vídeos, de documento apenas arquivos (não foto/vídeo), de texto usam o campo de evidência textual (com mínimo/máximo em caracteres), de **Sim ou Não** exigem a escolha de uma resposta e de **Quantidade** aceitam um valor numérico (com mínimo/máximo opcionais de valor) antes da aprovação. O upload é bloqueado ao atingir o máximo definido.
 - **Progresso visual** com contagem de aprovados, reprovados e pendentes.
@@ -154,7 +156,7 @@ Sem essas variáveis, o Vite local usa o modo demonstração.
 | --- | --- |
 | `Templates` | `id`, `name`, `description`, `category`, `createdAt`, `updatedAt` |
 | `TemplateItems` | `id`, `templateId`, `section`, `title`, `description`, `required`, `order`, `evidenceType`, `minCount`, `maxCount` |
-| `Checklists` | `id`, `templateId`, `templateName`, `title`, `client`, `aflCode`, `oc`, `siteId`, `assignee`, `notes`, `status`, `createdAt`, `updatedAt`, `completedAt`, `revision`, `isMicrowave`, `end`, `linkKey` |
+| `Checklists` | `id`, `templateId`, `templateName`, `title`, `client`, `aflCode`, `oc`, `siteId`, `assignee`, `notes`, `status`, `createdAt`, `updatedAt`, `completedAt`, `revision`, `isMicrowave`, `end`, `endId`, `linkKey` |
 | `ChecklistItems` | `id`, `checklistId`, `templateItemId`, `section`, `title`, `description`, `required`, `order`, `status`, `reason`, `reviewedBy`, `reviewedAt`, `evidenceType`, `minCount`, `maxCount` |
 | `Attachments` | `id`, `checklistId`, `itemId` (vazio para anexos gerais), `fileName`, `mimeType`, `size`, `driveFileId`, `driveUrl`, `kind`, `createdAt`, `uploadedBy` |
 | `Exports` | `token`, `checklistId`, `checklistTitle`, `fileName`, `driveFileId`, `driveUrl`, `downloadUrl`, `size`, `attachmentCount`, `itemCount`, `createdAt`, `summary` (JSON), `mode`, `partCount`, `parts` (JSON), `manifestFileId`, `exportFolderId` |

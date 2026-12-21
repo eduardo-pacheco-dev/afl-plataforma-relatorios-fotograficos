@@ -126,8 +126,11 @@ export function ChecklistsPage() {
   const [aflCode, setAflCode] = useState('');
   const [oc, setOc] = useState('');
   const [siteId, setSiteId] = useState('');
+  const [endId, setEndId] = useState('');
   const [siteIdA, setSiteIdA] = useState('');
   const [siteIdB, setSiteIdB] = useState('');
+  const [endIdA, setEndIdA] = useState('');
+  const [endIdB, setEndIdB] = useState('');
   const [linkKey, setLinkKey] = useState('');
   const [assignee, setAssignee] = useState('');
   const [notes, setNotes] = useState('');
@@ -165,6 +168,7 @@ export function ChecklistsPage() {
           checklist.aflCode,
           checklist.oc,
           checklist.siteId,
+          checklist.endId || '',
           formatRevision(checklist.revision),
           checklist.isMicrowave ? 'Microwave' : '',
           checklist.end ? `Ponta ${checklist.end}` : '',
@@ -243,8 +247,11 @@ export function ChecklistsPage() {
     setAflCode('');
     setOc('');
     setSiteId('');
+    setEndId('');
     setSiteIdA('');
     setSiteIdB('');
+    setEndIdA('');
+    setEndIdB('');
     setLinkKey('');
     setAssignee('');
     setNotes('');
@@ -283,6 +290,7 @@ export function ChecklistsPage() {
             'Ponta A',
           ),
           siteId: siteIdA,
+          endId: endIdA,
           microwave: true,
           end: 'A',
           linkKey,
@@ -295,6 +303,7 @@ export function ChecklistsPage() {
             'Ponta B',
           ),
           siteId: siteIdB,
+          endId: endIdB,
           microwave: true,
           end: 'B',
           linkKey,
@@ -312,6 +321,7 @@ export function ChecklistsPage() {
           ...baseInput,
           title: buildReportTitle(template.name, { client, aflCode, oc, siteId }),
           siteId,
+          endId,
           microwave: false,
           end: '',
           linkKey: '',
@@ -590,7 +600,7 @@ export function ChecklistsPage() {
             maxLength={120}
             onChange={(event) => setClient(event.target.value)}
           />
-          <div className={microwave ? 'form-grid' : 'form-grid-three'}>
+          <div className="form-grid">
             <TextInput
               id="checklist-afl-code"
               labelText="AFL Code"
@@ -608,45 +618,73 @@ export function ChecklistsPage() {
               onChange={(event) => setOc(event.target.value)}
             />
             {!microwave && (
-              <TextInput
-                id="checklist-site-id"
-                labelText="Site ID"
-                placeholder="Ex.: SITE-SP-01"
-                value={siteId}
-                maxLength={80}
-                onChange={(event) => setSiteId(event.target.value)}
-              />
+              <>
+                <TextInput
+                  id="checklist-site-id"
+                  labelText="Site ID"
+                  placeholder="Ex.: SITE-SP-01"
+                  value={siteId}
+                  maxLength={80}
+                  onChange={(event) => setSiteId(event.target.value)}
+                />
+                <TextInput
+                  id="checklist-end-id"
+                  labelText="END ID"
+                  placeholder="Ex.: GORVD_0676"
+                  value={endId}
+                  maxLength={80}
+                  onChange={(event) => setEndId(event.target.value)}
+                />
+              </>
             )}
           </div>
           {microwave && (
-            <div className="form-grid">
+            <>
+              <div className="form-grid">
+                <TextInput
+                  id="checklist-site-id-a"
+                  labelText="Site ID — Ponta A"
+                  placeholder="Ex.: SITE-SP-01-A"
+                  value={siteIdA}
+                  maxLength={80}
+                  onChange={(event) => setSiteIdA(event.target.value)}
+                />
+                <TextInput
+                  id="checklist-end-id-a"
+                  labelText="END ID — Ponta A"
+                  placeholder="Ex.: GORVD_0676"
+                  value={endIdA}
+                  maxLength={80}
+                  onChange={(event) => setEndIdA(event.target.value)}
+                />
+              </div>
+              <div className="form-grid">
+                <TextInput
+                  id="checklist-site-id-b"
+                  labelText="Site ID — Ponta B"
+                  placeholder="Ex.: SITE-SP-01-B"
+                  value={siteIdB}
+                  maxLength={80}
+                  onChange={(event) => setSiteIdB(event.target.value)}
+                />
+                <TextInput
+                  id="checklist-end-id-b"
+                  labelText="END ID — Ponta B"
+                  placeholder="Ex.: GORVD_0035"
+                  value={endIdB}
+                  maxLength={80}
+                  onChange={(event) => setEndIdB(event.target.value)}
+                />
+              </div>
               <TextInput
-                id="checklist-site-id-a"
-                labelText="Site ID — Ponta A"
-                placeholder="Ex.: SITE-SP-01-A"
-                value={siteIdA}
-                maxLength={80}
-                onChange={(event) => setSiteIdA(event.target.value)}
+                id="checklist-link-key"
+                labelText="Chave do enlace"
+                placeholder="Ex.: ENL-2026-001"
+                value={linkKey}
+                maxLength={120}
+                onChange={(event) => setLinkKey(event.target.value)}
               />
-              <TextInput
-                id="checklist-site-id-b"
-                labelText="Site ID — Ponta B"
-                placeholder="Ex.: SITE-SP-01-B"
-                value={siteIdB}
-                maxLength={80}
-                onChange={(event) => setSiteIdB(event.target.value)}
-              />
-            </div>
-          )}
-          {microwave && (
-            <TextInput
-              id="checklist-link-key"
-              labelText="Chave do enlace"
-              placeholder="Ex.: ENL-2026-001"
-              value={linkKey}
-              maxLength={120}
-              onChange={(event) => setLinkKey(event.target.value)}
-            />
+            </>
           )}
           <TextInput
             id="checklist-assignee"

@@ -135,6 +135,10 @@ export function ChecklistTable({ checklists, sort, onSort, onOpen, onDelete }: C
                       {checklist.siteId || '—'}
                     </span>
                     <span>
+                      <span className="identifier-label">END ID</span>
+                      {checklist.endId || '—'}
+                    </span>
+                    <span>
                       <span className="identifier-label">Revisão</span>
                       {formatRevision(checklist.revision)}
                     </span>
