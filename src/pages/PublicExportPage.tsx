@@ -114,6 +114,16 @@ export function PublicExportPage() {
 
         <div className="public-export-tags">
           <Tag type="blue">Revisão: {formatRevision(data.checklist.revision)}</Tag>
+          {data.checklist.isMicrowave && (
+            <>
+              <Tag type="magenta">
+                Microwave{data.checklist.end ? ` · Ponta ${data.checklist.end}` : ''}
+              </Tag>
+              {data.checklist.linkKey && (
+                <Tag type="outline">Chave do enlace: {data.checklist.linkKey}</Tag>
+              )}
+            </>
+          )}
           {data.checklist.client && <Tag type="outline">Cliente: {data.checklist.client}</Tag>}
           <Tag type="cool-gray">AFL Code: {data.checklist.aflCode || '—'}</Tag>
           <Tag type="cool-gray">OC: {data.checklist.oc || '—'}</Tag>

@@ -1,6 +1,7 @@
 export type ReviewStatus = 'pendente' | 'aprovado' | 'reprovado';
 export type ChecklistStatus = 'em_andamento' | 'concluido';
 export type EvidenceType = 'photo' | 'video' | 'document' | 'text' | 'yesno' | 'quantity';
+export type ChecklistEnd = '' | 'A' | 'B';
 
 export interface TemplateItem {
   id: string;
@@ -72,6 +73,9 @@ export interface Checklist {
   notes: string;
   status: ChecklistStatus;
   revision: string;
+  isMicrowave: boolean;
+  end: ChecklistEnd;
+  linkKey: string;
   createdAt: string;
   updatedAt: string;
   completedAt: string;
@@ -120,6 +124,9 @@ export interface ChecklistInput {
   siteId?: string;
   assignee?: string;
   notes?: string;
+  microwave?: boolean;
+  end?: ChecklistEnd;
+  linkKey?: string;
   actor?: string;
 }
 
@@ -132,6 +139,7 @@ export interface ChecklistUpdateInput {
   siteId?: string;
   assignee?: string;
   notes?: string;
+  linkKey?: string;
   actor?: string;
 }
 
@@ -196,6 +204,9 @@ export interface ExportChecklistSummary {
   templateName: string;
   assignee: string;
   revision?: string;
+  isMicrowave?: boolean;
+  end?: ChecklistEnd;
+  linkKey?: string;
   createdAt: string;
   completedAt: string;
 }

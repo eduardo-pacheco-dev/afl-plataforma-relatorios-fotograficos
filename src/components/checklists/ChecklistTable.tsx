@@ -138,6 +138,18 @@ export function ChecklistTable({ checklists, sort, onSort, onOpen, onDelete }: C
                       <span className="identifier-label">Revisão</span>
                       {formatRevision(checklist.revision)}
                     </span>
+                    {checklist.isMicrowave && (
+                      <>
+                        <span>
+                          <span className="identifier-label">Microwave</span>
+                          {checklist.end ? `Ponta ${checklist.end}` : 'Sim'}
+                        </span>
+                        <span>
+                          <span className="identifier-label">Chave do enlace</span>
+                          {checklist.linkKey || '—'}
+                        </span>
+                      </>
+                    )}
                   </div>
                 </TableCell>
                 <TableCell>

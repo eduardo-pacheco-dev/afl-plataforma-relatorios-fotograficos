@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Button,
+  Checkbox,
   ContentSwitcher,
   Dropdown,
   IconSwitch,
@@ -77,6 +78,28 @@ const VIEW_OPTIONS: { id: ViewMode; label: string; icon: typeof List }[] = [
 
 const VIEW_STORAGE_KEY = 'afl-docs-checklist:view-mode';
 
+function buildReportTitle(
+  templateName: string,
+  values: { client?: string; aflCode?: string; oc?: string; siteId?: string },
+  suffix?: string,
+): string {
+  const suffixText = suffix ? ` - ${suffix}` : '';
+  const maxBase = 160 - suffixText.length;
+  const parts = [
+    templateName,
+    values.client || '',
+    values.aflCode || '',
+    values.oc || '',
+    values.siteId || '',
+  ]
+    .map((value) => value.trim())
+    .filter(Boolean)
+    .filter((value, index, list) => list.findIndex((entry) => entry.toLowerCase() === value.toLowerCase()) === index);
+
+  const base = (parts.join(' - ') || 'Relatório fotográfico').slice(0, maxBase).trim();
+  return `${base}${suffixText}`;
+}
+
 function getInitialView(): ViewMode {
   try {
     const saved = window.localStorage.getItem(VIEW_STORAGE_KEY);
@@ -99,13 +122,16 @@ export function ChecklistsPage() {
   const [view, setView] = useState<ViewMode>(getInitialView);
   const [newOpen, setNewOpen] = useState(false);
   const [template, setTemplate] = useState<Template | null>(null);
-  const [title, setTitle] = useState('');
   const [client, setClient] = useState('');
   const [aflCode, setAflCode] = useState('');
   const [oc, setOc] = useState('');
   const [siteId, setSiteId] = useState('');
+  const [siteIdA, setSiteIdA] = useState('');
+  const [siteIdB, setSiteIdB] = useState('');
+  const [linkKey, setLinkKey] = useState('');
   const [assignee, setAssignee] = useState('');
   const [notes, setNotes] = useState('');
+  const [microwave, setMicrowave] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [toDelete, setToDelete] = useState<Checklist | null>(null);
@@ -131,7 +157,19 @@ export function ChecklistsPage() {
           : checklist.status === statusFilter);
       const matchesSearch =
         !term ||
-        [checklist.title, checklist.assignee, checklist.templateName, checklist.client, checklist.aflCode, checklist.oc, checklist.siteId, formatRevision(checklist.revision)].some((value) =>
+        [
+          checklist.title,
+          checklist.assignee,
+          checklist.templateName,
+          checklist.client,
+          checklist.aflCode,
+          checklist.oc,
+          checklist.siteId,
+          formatRevision(checklist.revision),
+          checklist.isMicrowave ? 'Microwave' : '',
+          checklist.end ? `Ponta ${checklist.end}` : '',
+          checklist.linkKey || '',
+        ].some((value) =>
           value.toLocaleLowerCase('pt-BR').includes(term),
         );
       return matchesStatus && matchesSearch;
@@ -201,22 +239,22 @@ export function ChecklistsPage() {
   const openNewModal = () => {
     const first = templates[0] ?? null;
     setTemplate(first);
-    setTitle('');
     setClient('');
     setAflCode('');
     setOc('');
     setSiteId('');
+    setSiteIdA('');
+    setSiteIdB('');
+    setLinkKey('');
     setAssignee('');
     setNotes('');
+    setMicrowave(false);
     setFormError(null);
     setNewOpen(true);
   };
 
   const selectTemplate = (selected: Template | null) => {
     setTemplate(selected);
-    if (selected && !title.trim()) {
-      setTitle(selected.name);
-    }
   };
 
   const handleCreate = async () => {
@@ -224,27 +262,68 @@ export function ChecklistsPage() {
       setFormError('Selecione um template.');
       return;
     }
-    if (!title.trim()) {
-      setFormError('Informe um título para o relatório fotográfico.');
-      return;
-    }
 
     setCreating(true);
     setFormError(null);
     try {
-      const created = await createChecklist({
+      const baseInput = {
         templateId: template.id,
-        title,
         client,
         aflCode,
         oc,
-        siteId,
         assignee,
         notes,
-      });
-      setNewOpen(false);
-      notify('success', 'Relatório fotográfico criado', `${created.items.length} itens foram carregados a partir do template.`);
-      navigate(`/checklists/${created.id}`);
+      };
+      if (microwave) {
+        const createdA = await createChecklist({
+          ...baseInput,
+          title: buildReportTitle(
+            template.name,
+            { client, aflCode, oc, siteId: siteIdA },
+            'Ponta A',
+          ),
+          siteId: siteIdA,
+          microwave: true,
+          end: 'A',
+          linkKey,
+        });
+        await createChecklist({
+          ...baseInput,
+          title: buildReportTitle(
+            template.name,
+            { client, aflCode, oc, siteId: siteIdB },
+            'Ponta B',
+          ),
+          siteId: siteIdB,
+          microwave: true,
+          end: 'B',
+          linkKey,
+        });
+
+        setNewOpen(false);
+        notify(
+          'success',
+          'Relatórios fotográficos criados',
+          `Foram criados 2 relatórios (Ponta A e Ponta B) com ${createdA.items.length} itens cada, a partir do template.`,
+        );
+        navigate('/');
+      } else {
+        const created = await createChecklist({
+          ...baseInput,
+          title: buildReportTitle(template.name, { client, aflCode, oc, siteId }),
+          siteId,
+          microwave: false,
+          end: '',
+          linkKey: '',
+        });
+        setNewOpen(false);
+        notify(
+          'success',
+          'Relatório fotográfico criado',
+          `${created.items.length} itens foram carregados a partir do template.`,
+        );
+        navigate(`/checklists/${created.id}`);
+      }
     } catch (caught) {
       setFormError(caught instanceof Error ? caught.message : 'Não foi possível criar o relatório fotográfico.');
     } finally {
@@ -455,7 +534,7 @@ export function ChecklistsPage() {
         modalLabel="A partir de um template"
         primaryButtonText={creating ? 'Criando…' : 'Criar relatório'}
         secondaryButtonText="Cancelar"
-        primaryButtonDisabled={creating || !template || !title.trim()}
+        primaryButtonDisabled={creating || !template}
         onRequestSubmit={() => void handleCreate()}
         onRequestClose={() => setNewOpen(false)}
       >
@@ -479,14 +558,30 @@ export function ChecklistsPage() {
             selectedItem={template}
             onChange={({ selectedItem }) => selectTemplate(selectedItem ?? null)}
           />
-          <TextInput
-            id="checklist-title"
-            labelText="Título do relatório"
-            placeholder="Ex.: Release 2026.12 — Homologação"
-            value={title}
-            maxLength={160}
-            onChange={(event) => setTitle(event.target.value)}
-          />
+          <p className="auto-title-hint">
+            O título do relatório será gerado automaticamente com o nome do template e os dados de
+            identificação informados abaixo.
+          </p>
+          <div className="microwave-option">
+            <Checkbox
+              id="checklist-microwave"
+              labelText="Microwave — relatório com duas pontas (A e B)"
+              checked={microwave}
+              onChange={(event) => {
+                const checked = event.target.checked;
+                setMicrowave(checked);
+                if (checked) {
+                  setSiteIdA((current) => current || siteId);
+                }
+              }}
+            />
+            {microwave && (
+              <p className="microwave-option-hint">
+                Serão criados dois relatórios com os mesmos dados: um para a <strong>Ponta A</strong> e
+                outro para a <strong>Ponta B</strong>, cada um com o seu Site ID.
+              </p>
+            )}
+          </div>
           <TextInput
             id="checklist-client"
             labelText="Cliente"
@@ -495,7 +590,7 @@ export function ChecklistsPage() {
             maxLength={120}
             onChange={(event) => setClient(event.target.value)}
           />
-          <div className="form-grid-three">
+          <div className={microwave ? 'form-grid' : 'form-grid-three'}>
             <TextInput
               id="checklist-afl-code"
               labelText="AFL Code"
@@ -512,15 +607,47 @@ export function ChecklistsPage() {
               maxLength={80}
               onChange={(event) => setOc(event.target.value)}
             />
-            <TextInput
-              id="checklist-site-id"
-              labelText="Site ID"
-              placeholder="Ex.: SITE-SP-01"
-              value={siteId}
-              maxLength={80}
-              onChange={(event) => setSiteId(event.target.value)}
-            />
+            {!microwave && (
+              <TextInput
+                id="checklist-site-id"
+                labelText="Site ID"
+                placeholder="Ex.: SITE-SP-01"
+                value={siteId}
+                maxLength={80}
+                onChange={(event) => setSiteId(event.target.value)}
+              />
+            )}
           </div>
+          {microwave && (
+            <div className="form-grid">
+              <TextInput
+                id="checklist-site-id-a"
+                labelText="Site ID — Ponta A"
+                placeholder="Ex.: SITE-SP-01-A"
+                value={siteIdA}
+                maxLength={80}
+                onChange={(event) => setSiteIdA(event.target.value)}
+              />
+              <TextInput
+                id="checklist-site-id-b"
+                labelText="Site ID — Ponta B"
+                placeholder="Ex.: SITE-SP-01-B"
+                value={siteIdB}
+                maxLength={80}
+                onChange={(event) => setSiteIdB(event.target.value)}
+              />
+            </div>
+          )}
+          {microwave && (
+            <TextInput
+              id="checklist-link-key"
+              labelText="Chave do enlace"
+              placeholder="Ex.: ENL-2026-001"
+              value={linkKey}
+              maxLength={120}
+              onChange={(event) => setLinkKey(event.target.value)}
+            />
+          )}
           <TextInput
             id="checklist-assignee"
             labelText="Responsável (opcional)"

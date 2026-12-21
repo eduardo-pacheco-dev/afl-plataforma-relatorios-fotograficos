@@ -93,6 +93,7 @@ export function ChecklistDetailPage() {
   const [editSiteId, setEditSiteId] = useState('');
   const [editAssignee, setEditAssignee] = useState('');
   const [editNotes, setEditNotes] = useState('');
+  const [editLinkKey, setEditLinkKey] = useState('');
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
   const [quantityDrafts, setQuantityDrafts] = useState<Record<string, string>>({});
@@ -258,6 +259,7 @@ export function ChecklistDetailPage() {
     setEditSiteId(checklist.siteId);
     setEditAssignee(checklist.assignee);
     setEditNotes(checklist.notes);
+    setEditLinkKey(checklist.linkKey || '');
     setEditError(null);
     setEditOpen(true);
   };
@@ -276,6 +278,7 @@ export function ChecklistDetailPage() {
         siteId: editSiteId,
         assignee: editAssignee,
         notes: editNotes,
+        linkKey: editLinkKey,
       });
       notify('success', 'Relatório atualizado', 'As alterações foram registradas no histórico.');
       setEditOpen(false);
@@ -408,6 +411,11 @@ export function ChecklistDetailPage() {
           <div className="detail-tags">
             <ChecklistStatusTag status={checklist.status} />
             <Tag type="blue">{formatRevision(checklist.revision)}</Tag>
+            {checklist.isMicrowave && (
+              <Tag type="magenta">
+                Microwave{checklist.end ? ` · Ponta ${checklist.end}` : ''}
+              </Tag>
+            )}
             <Tag type="cool-gray">{checklist.templateName}</Tag>
             {summary.rejected > 0 && (
               <Tag type="red">
@@ -491,53 +499,171 @@ export function ChecklistDetailPage() {
         </div>
       </Tile>
 
-      <dl className="detail-meta">
-        <div>
-          <dt>Cliente</dt>
-          <dd>{checklist.client || 'Não informado'}</dd>
-        </div>
-        <div>
-          <dt>AFL Code</dt>
-          <dd>{checklist.aflCode || 'Não informado'}</dd>
-        </div>
-        <div>
-          <dt>OC</dt>
-          <dd>{checklist.oc || 'Não informado'}</dd>
-        </div>
-        <div>
-          <dt>Site ID</dt>
-          <dd>{checklist.siteId || 'Não informado'}</dd>
-        </div>
-        <div>
-          <dt>Responsável</dt>
-          <dd>{checklist.assignee || 'Não informado'}</dd>
-        </div>
-        <div>
-          <dt>Template de origem</dt>
-          <dd>{checklist.templateName}</dd>
-        </div>
-        <div>
-          <dt>Revisão</dt>
-          <dd>{formatRevision(checklist.revision)}</dd>
-        </div>
-        <div>
-          <dt>Criado em</dt>
-          <dd>{formatDateTime(checklist.createdAt)}</dd>
-        </div>
-        <div>
-          <dt>Última atualização</dt>
-          <dd>{formatDateTime(checklist.updatedAt)}</dd>
-        </div>
-        <div>
-          <dt>Conclusão</dt>
-          <dd>{checklist.completedAt ? formatDateTime(checklist.completedAt) : 'Ainda não concluído'}</dd>
-        </div>
-        <div>
-          <dt>Itens obrigatórios</dt>
-          <dd>{checklist.items.filter((item) => item.required).length}</dd>
-        </div>
-      </dl>
+      <div className="detail-layout">
+        <aside className="detail-aside">
+          {editOpen ? (
+            <Tile className="detail-meta-card detail-edit-card">
+              <h2 className="card-heading">Informações do relatório</h2>
+              {editError && (
+                <InlineNotification
+                  kind="error"
+                  title="Não foi possível salvar"
+                  subtitle={editError}
+                  lowContrast
+                  hideCloseButton
+                  className="modal-notification"
+                />
+              )}
+              <div className="modal-form detail-edit-form">
+                <TextInput
+                  id="edit-checklist-title"
+                  labelText="Título do relatório"
+                  value={editTitle}
+                  maxLength={160}
+                  onChange={(event) => setEditTitle(event.target.value)}
+                />
+                <TextInput
+                  id="edit-checklist-client"
+                  labelText="Cliente"
+                  value={editClient}
+                  maxLength={120}
+                  onChange={(event) => setEditClient(event.target.value)}
+                />
+                <TextInput
+                  id="edit-checklist-afl-code"
+                  labelText="AFL Code"
+                  value={editAflCode}
+                  maxLength={80}
+                  onChange={(event) => setEditAflCode(event.target.value)}
+                />
+                <TextInput
+                  id="edit-checklist-oc"
+                  labelText="OC"
+                  value={editOc}
+                  maxLength={80}
+                  onChange={(event) => setEditOc(event.target.value)}
+                />
+                <TextInput
+                  id="edit-checklist-site-id"
+                  labelText="Site ID"
+                  value={editSiteId}
+                  maxLength={80}
+                  onChange={(event) => setEditSiteId(event.target.value)}
+                />
+                {checklist.isMicrowave && (
+                  <TextInput
+                    id="edit-checklist-link-key"
+                    labelText="Chave do enlace"
+                    value={editLinkKey}
+                    maxLength={120}
+                    onChange={(event) => setEditLinkKey(event.target.value)}
+                  />
+                )}
+                <TextInput
+                  id="edit-checklist-assignee"
+                  labelText="Responsável"
+                  value={editAssignee}
+                  maxLength={120}
+                  onChange={(event) => setEditAssignee(event.target.value)}
+                />
+                <TextArea
+                  id="edit-checklist-notes"
+                  labelText="Observações"
+                  value={editNotes}
+                  rows={3}
+                  maxLength={1000}
+                  onChange={(event) => setEditNotes(event.target.value)}
+                />
+              </div>
+              <div className="detail-edit-actions">
+                <Button
+                  kind="secondary"
+                  onClick={() => {
+                    if (!editSaving) setEditOpen(false);
+                  }}
+                  disabled={editSaving}
+                >
+                  Cancelar
+                </Button>
+                <Button
+                  kind="primary"
+                  onClick={() => void saveEdit()}
+                  disabled={editSaving || !editTitle.trim()}
+                >
+                  {editSaving ? 'Salvando…' : 'Salvar alterações'}
+                </Button>
+              </div>
+            </Tile>
+          ) : (
+          <Tile className="detail-meta-card">
+            <h2 className="card-heading">Informações do relatório</h2>
+            <dl className="detail-meta">
+              <div>
+                <dt>Cliente</dt>
+                <dd>{checklist.client || 'Não informado'}</dd>
+              </div>
+              <div>
+                <dt>AFL Code</dt>
+                <dd>{checklist.aflCode || 'Não informado'}</dd>
+              </div>
+              <div>
+                <dt>OC</dt>
+                <dd>{checklist.oc || 'Não informado'}</dd>
+              </div>
+              <div>
+                <dt>Site ID</dt>
+                <dd>{checklist.siteId || 'Não informado'}</dd>
+              </div>
+              <div>
+                <dt>Responsável</dt>
+                <dd>{checklist.assignee || 'Não informado'}</dd>
+              </div>
+              <div>
+                <dt>Template de origem</dt>
+                <dd>{checklist.templateName}</dd>
+              </div>
+              <div>
+                <dt>Revisão</dt>
+                <dd>{formatRevision(checklist.revision)}</dd>
+              </div>
+              {checklist.isMicrowave && (
+                <>
+                  <div>
+                    <dt>Microwave</dt>
+                    <dd>Sim</dd>
+                  </div>
+                  <div>
+                    <dt>Ponta</dt>
+                    <dd>{checklist.end ? `Ponta ${checklist.end}` : 'Não informada'}</dd>
+                  </div>
+                  <div>
+                    <dt>Chave do enlace</dt>
+                    <dd>{checklist.linkKey || 'Não informada'}</dd>
+                  </div>
+                </>
+              )}
+              <div>
+                <dt>Criado em</dt>
+                <dd>{formatDateTime(checklist.createdAt)}</dd>
+              </div>
+              <div>
+                <dt>Última atualização</dt>
+                <dd>{formatDateTime(checklist.updatedAt)}</dd>
+              </div>
+              <div>
+                <dt>Conclusão</dt>
+                <dd>{checklist.completedAt ? formatDateTime(checklist.completedAt) : 'Ainda não concluído'}</dd>
+              </div>
+              <div>
+                <dt>Itens obrigatórios</dt>
+                <dd>{checklist.items.filter((item) => item.required).length}</dd>
+              </div>
+            </dl>
+          </Tile>
+          )}
+        </aside>
 
+        <div className="detail-main">
       <Tile className="checklist-attachments-panel">
         <div className="checklist-attachments-heading">
           <h2>Anexos do relatório</h2>
@@ -881,6 +1007,8 @@ export function ChecklistDetailPage() {
           );
         })}
       </div>
+        </div>
+      </div>
 
       <div className="detail-footer">
         <Button kind="ghost" renderIcon={ArrowLeft} onClick={() => navigate('/')}>
@@ -890,85 +1018,6 @@ export function ChecklistDetailPage() {
           Excluir relatório
         </Button>
       </div>
-
-      <Modal
-        open={editOpen}
-        modalHeading="Editar relatório"
-        modalLabel="Informações do relatório"
-        primaryButtonText={editSaving ? 'Salvando…' : 'Salvar alterações'}
-        secondaryButtonText="Cancelar"
-        primaryButtonDisabled={editSaving || !editTitle.trim()}
-        onRequestSubmit={() => void saveEdit()}
-        onRequestClose={() => {
-          if (!editSaving) setEditOpen(false);
-        }}
-        size="md"
-      >
-        {editError && (
-          <InlineNotification
-            kind="error"
-            title="Não foi possível salvar"
-            subtitle={editError}
-            lowContrast
-            hideCloseButton
-            className="modal-notification"
-          />
-        )}
-        <div className="modal-form">
-          <TextInput
-            id="edit-checklist-title"
-            labelText="Título do relatório"
-            value={editTitle}
-            maxLength={160}
-            onChange={(event) => setEditTitle(event.target.value)}
-          />
-          <TextInput
-            id="edit-checklist-client"
-            labelText="Cliente"
-            value={editClient}
-            maxLength={120}
-            onChange={(event) => setEditClient(event.target.value)}
-          />
-          <div className="form-grid-three">
-            <TextInput
-              id="edit-checklist-afl-code"
-              labelText="AFL Code"
-              value={editAflCode}
-              maxLength={80}
-              onChange={(event) => setEditAflCode(event.target.value)}
-            />
-            <TextInput
-              id="edit-checklist-oc"
-              labelText="OC"
-              value={editOc}
-              maxLength={80}
-              onChange={(event) => setEditOc(event.target.value)}
-            />
-            <TextInput
-              id="edit-checklist-site-id"
-              labelText="Site ID"
-              value={editSiteId}
-              maxLength={80}
-              onChange={(event) => setEditSiteId(event.target.value)}
-            />
-          </div>
-          <TextInput
-            id="edit-checklist-assignee"
-            labelText="Responsável"
-            value={editAssignee}
-            maxLength={120}
-            onChange={(event) => setEditAssignee(event.target.value)}
-          />
-          <TextArea
-            id="edit-checklist-notes"
-            labelText="Observações"
-            value={editNotes}
-            rows={3}
-            maxLength={1000}
-            onChange={(event) => setEditNotes(event.target.value)}
-          />
-        </div>
-      </Modal>
 
       <Modal
         open={Boolean(rejectTarget)}

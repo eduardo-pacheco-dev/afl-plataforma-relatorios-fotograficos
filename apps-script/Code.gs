@@ -9,7 +9,7 @@
  * Depois crie uma nova versão da implantação do Web App.
  */
 
-var VERSION = '1.10.0';
+var VERSION = '1.12.0';
 
 var SHEETS = {
   templates: 'Templates',
@@ -47,6 +47,9 @@ var HEADERS = {
     'updatedAt',
     'completedAt',
     'revision',
+    'isMicrowave',
+    'end',
+    'linkKey',
   ],
   ChecklistItems: [
     'id',
@@ -695,6 +698,9 @@ function rowToChecklist(row) {
     notes: toText(row.notes),
     status: toText(row.status) === 'concluido' ? 'concluido' : 'em_andamento',
     revision: normalizeRevision(row.revision),
+    isMicrowave: toBool(row.isMicrowave),
+    end: toText(row.end) === 'A' || toText(row.end) === 'B' ? toText(row.end) : '',
+    linkKey: toText(row.linkKey),
     createdAt: toText(row.createdAt),
     updatedAt: toText(row.updatedAt),
     completedAt: toText(row.completedAt),
@@ -1152,6 +1158,9 @@ function createChecklist(payload) {
     var id = uid();
     var now = nowIso();
     var actor = actorName(payload.actor);
+    var isMicrowave = Boolean(payload.microwave);
+    var end = toText(payload.end) === 'A' || toText(payload.end) === 'B' ? toText(payload.end) : '';
+    var linkKey = isMicrowave ? toText(payload.linkKey) : '';
 
     appendRecord(SHEETS.checklists, {
       id: id,
@@ -1166,6 +1175,9 @@ function createChecklist(payload) {
       notes: toText(payload.notes),
       status: 'em_andamento',
       revision: 'A',
+      isMicrowave: isMicrowave,
+      end: end,
+      linkKey: linkKey,
       createdAt: now,
       updatedAt: now,
       completedAt: '',
@@ -1199,6 +1211,9 @@ function createChecklist(payload) {
       oc: toText(payload.oc),
       siteId: toText(payload.siteId),
       revision: 'A',
+      isMicrowave: isMicrowave,
+      end: end,
+      linkKey: linkKey,
     });
 
     return getChecklistById(id);
@@ -1214,7 +1229,7 @@ function updateChecklist(payload) {
     var title = toText(payload.title);
     if (!title) throw new Error('Informe o título do relatório.');
 
-    updateRecord(SHEETS.checklists, id, {
+    var updatePatch = {
       title: title,
       client: toText(payload.client),
       aflCode: toText(payload.aflCode),
@@ -1223,7 +1238,11 @@ function updateChecklist(payload) {
       assignee: toText(payload.assignee),
       notes: toText(payload.notes),
       updatedAt: nowIso(),
-    });
+    };
+    if (checklist.isMicrowave && payload.linkKey !== undefined) {
+      updatePatch.linkKey = toText(payload.linkKey);
+    }
+    updateRecord(SHEETS.checklists, id, updatePatch);
 
     logHistory(actorName(payload.actor), 'checklist.updated', 'checklist', id, title, {
       assignee: toText(payload.assignee),
@@ -1721,6 +1740,9 @@ function exportChecklist(payload) {
         notes: checklist.notes,
         status: checklist.status,
         revision: normalizeRevision(checklist.revision),
+        isMicrowave: Boolean(checklist.isMicrowave),
+        end: checklist.end || '',
+        linkKey: checklist.linkKey || '',
         createdAt: checklist.createdAt,
         updatedAt: checklist.updatedAt,
         completedAt: checklist.completedAt,
@@ -1751,6 +1773,9 @@ function exportChecklist(payload) {
       templateName: checklist.templateName,
       assignee: checklist.assignee,
       revision: normalizeRevision(checklist.revision),
+      isMicrowave: Boolean(checklist.isMicrowave),
+      end: checklist.end || '',
+      linkKey: checklist.linkKey || '',
       createdAt: checklist.createdAt,
       completedAt: checklist.completedAt,
     },

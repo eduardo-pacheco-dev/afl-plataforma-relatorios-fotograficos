@@ -249,6 +249,9 @@ function seedData(): DemoData {
     notes: 'Janela de deploy prevista para sexta-feira, 18h. Validar com o time de plantão.',
     status: 'em_andamento',
     revision: 'A',
+    isMicrowave: false,
+    end: '',
+    linkKey: '',
     createdAt: daysAgo(2, 10),
     updatedAt: daysAgo(0, 9),
     completedAt: '',
@@ -563,6 +566,9 @@ export const mockApi: ChecklistApi = {
       notes: (input.notes || '').trim(),
       status: 'em_andamento',
       revision: 'A',
+      isMicrowave: Boolean(input.microwave),
+      end: input.end === 'A' || input.end === 'B' ? input.end : '',
+      linkKey: input.microwave ? (input.linkKey || '').trim() : '',
       createdAt: now,
       updatedAt: now,
       completedAt: '',
@@ -600,6 +606,9 @@ export const mockApi: ChecklistApi = {
         aflCode: checklist.aflCode,
         oc: checklist.oc,
         siteId: checklist.siteId,
+        isMicrowave: checklist.isMicrowave,
+        end: checklist.end,
+        linkKey: checklist.linkKey || '',
       },
     });
     persist(data);
@@ -620,6 +629,9 @@ export const mockApi: ChecklistApi = {
     checklist.siteId = (input.siteId || '').trim();
     checklist.assignee = (input.assignee || '').trim();
     checklist.notes = (input.notes || '').trim();
+    if (checklist.isMicrowave && input.linkKey !== undefined) {
+      checklist.linkKey = input.linkKey.trim();
+    }
     checklist.updatedAt = new Date().toISOString();
 
     history(data, {
@@ -997,6 +1009,9 @@ export const mockApi: ChecklistApi = {
             notes: checklist.notes,
             status: checklist.status,
             revision: normalizeRevision(checklist.revision),
+            isMicrowave: Boolean(checklist.isMicrowave),
+            end: checklist.end || '',
+            linkKey: checklist.linkKey || '',
             createdAt: checklist.createdAt,
             updatedAt: checklist.updatedAt,
             completedAt: checklist.completedAt,
@@ -1045,6 +1060,9 @@ export const mockApi: ChecklistApi = {
         templateName: checklist.templateName,
         assignee: checklist.assignee,
         revision: normalizeRevision(checklist.revision),
+        isMicrowave: Boolean(checklist.isMicrowave),
+        end: checklist.end || '',
+        linkKey: checklist.linkKey || '',
         createdAt: checklist.createdAt,
         completedAt: checklist.completedAt,
       },

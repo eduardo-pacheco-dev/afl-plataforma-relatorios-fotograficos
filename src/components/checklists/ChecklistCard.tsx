@@ -24,6 +24,11 @@ export function ChecklistCard({ checklist, onOpen, onDelete, compact = false }: 
         <Tag type="blue" size="sm">
           {formatRevision(checklist.revision)}
         </Tag>
+        {checklist.isMicrowave && (
+          <Tag type="magenta" size="sm">
+            Microwave{checklist.end ? ` · Ponta ${checklist.end}` : ''}
+          </Tag>
+        )}
         <Tag type="outline" size="sm">
           {checklist.templateName}
         </Tag>
@@ -54,6 +59,18 @@ export function ChecklistCard({ checklist, onOpen, onDelete, compact = false }: 
           <span className="identifier-label">Revisão</span>
           {formatRevision(checklist.revision)}
         </span>
+        {checklist.isMicrowave && (
+          <>
+            <span>
+              <span className="identifier-label">Microwave</span>
+              {checklist.end ? `Ponta ${checklist.end}` : 'Sim'}
+            </span>
+            <span>
+              <span className="identifier-label">Chave do enlace</span>
+              {checklist.linkKey || '—'}
+            </span>
+          </>
+        )}
       </div>
 
       <div className="checklist-card-progress">

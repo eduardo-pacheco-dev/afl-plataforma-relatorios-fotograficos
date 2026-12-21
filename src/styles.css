@@ -995,6 +995,32 @@ button {
   white-space: nowrap;
 }
 
+.auto-title-hint {
+  margin: 0;
+  padding: 0.75rem;
+  border: 1px solid var(--app-border, #e0e0e0);
+  background: var(--cds-layer, #f4f4f4);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--cds-text-secondary, #525252);
+}
+
+.microwave-option {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid var(--app-border, #e0e0e0);
+  background: var(--cds-layer, #f4f4f4);
+}
+
+.microwave-option-hint {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  color: var(--cds-text-secondary, #525252);
+}
+
 .yesno-evidence {
   display: flex;
   align-items: center;
@@ -1265,19 +1291,79 @@ button {
   font-size: 0.8125rem;
 }
 
-.detail-meta {
+.detail-layout {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1px;
-  margin: 0 0 2rem;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.detail-main {
+  grid-column: 1;
+  grid-row: 1;
+  min-width: 0;
+}
+
+.detail-aside {
+  grid-column: 2;
+  grid-row: 1;
+  position: sticky;
+  top: 4rem;
+  min-width: 0;
+}
+
+.detail-meta-card {
+  padding: 1.25rem;
   border: 1px solid var(--app-border);
-  background: var(--app-border);
+  border-radius: 0;
+  background: var(--app-surface);
+}
+
+.detail-meta-card .card-heading {
+  margin: 0 0 0.75rem;
+}
+
+.detail-edit-form {
+  gap: 0.75rem;
+}
+
+.detail-edit-form .cds--form-item {
+  margin-bottom: 0;
+}
+
+.detail-edit-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--app-border);
+}
+
+.detail-edit-actions .cds--btn {
+  width: 100%;
+  max-width: none;
+}
+
+.detail-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
 }
 
 .detail-meta > div {
   min-width: 0;
-  padding: 0.875rem 1.125rem;
-  background: var(--app-surface);
+  padding: 0.625rem 0;
+  border-bottom: 1px solid var(--app-border);
+  background: transparent;
+}
+
+.detail-meta > div:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .detail-meta dt {
@@ -1289,13 +1375,29 @@ button {
 }
 
 .detail-meta dd {
-  overflow: hidden;
   margin: 0;
   color: var(--app-text);
   font-size: 0.875rem;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+@media (max-width: 1056px) {
+  .detail-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .detail-main {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .detail-aside {
+    grid-column: 1;
+    grid-row: 1;
+    position: static;
+  }
 }
 
 .review-sections {
