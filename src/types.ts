@@ -1,5 +1,6 @@
 export type ReviewStatus = 'pendente' | 'aprovado' | 'reprovado';
 export type ChecklistStatus = 'em_andamento' | 'concluido';
+export type EvidenceType = 'photo' | 'video' | 'document' | 'text';
 
 export interface TemplateItem {
   id: string;
@@ -7,8 +8,9 @@ export interface TemplateItem {
   title: string;
   description: string;
   required: boolean;
-  minPhotos: number;
-  maxPhotos: number;
+  evidenceType: EvidenceType;
+  minCount: number;
+  maxCount: number;
   order: number;
 }
 
@@ -45,8 +47,9 @@ export interface ChecklistItem {
   title: string;
   description: string;
   required: boolean;
-  minPhotos: number;
-  maxPhotos: number;
+  evidenceType: EvidenceType;
+  minCount: number;
+  maxCount: number;
   order: number;
   status: ReviewStatus;
   reason: string;
@@ -92,8 +95,9 @@ export interface TemplateItemInput {
   title: string;
   description?: string;
   required?: boolean;
-  minPhotos?: number;
-  maxPhotos?: number;
+  evidenceType?: EvidenceType;
+  minCount?: number;
+  maxCount?: number;
   order?: number;
 }
 
@@ -199,13 +203,14 @@ export interface ExportItemSummary {
   title: string;
   status: ReviewStatus;
   required: boolean;
-  minPhotos?: number;
-  maxPhotos?: number;
+  evidenceType?: EvidenceType;
+  minCount?: number;
+  maxCount?: number;
   reason: string;
   reviewedBy: string;
   reviewedAt: string;
   attachmentCount: number;
-  photoCount?: number;
+  evidenceCount?: number;
   comment: string;
 }
 

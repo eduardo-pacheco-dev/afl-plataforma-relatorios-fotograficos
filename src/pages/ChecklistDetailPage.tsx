@@ -34,14 +34,12 @@ import { ChecklistStatusTag, ReviewStatusTag } from '../components/StatusTag';
 import { ReviewBar } from '../components/ReviewBar';
 import { ChecklistAttachments } from '../components/checklists/ChecklistAttachments';
 import { formatDateTime, formatFileSize } from '../lib/format';
-
-function countItemPhotos(item: ChecklistItem): number {
-  return (item.attachments || []).filter((attachment) => attachment.kind === 'image').length;
-}
-
-function belowMinPhotos(item: ChecklistItem): boolean {
-  return (item.minPhotos ?? 0) > 0 && countItemPhotos(item) < (item.minPhotos ?? 0);
-}
+import {
+  evidenceLimitText,
+  evidenceRequirementError,
+  getEvidenceTypeInfo,
+  normalizeEvidenceType,
+} from '../lib/evidence';
 
 function groupBySection(items: ChecklistItem[]): { section: string; items: ChecklistItem[] }[] {
   const sorted = [...items].sort((a, b) => a.order - b.order);
@@ -110,8 +108,8 @@ export function ChecklistDetailPage() {
   })();
 
   const sections = groupBySection(checklist?.items ?? []);
-  const approvedMissingPhotos = (checklist?.items ?? []).filter(
-    (item) => item.status === 'aprovado' && belowMinPhotos(item),
+  const approvedMissingEvidence = (checklist?.items ?? []).filter(
+    (item) => item.status === 'aprovado' && evidenceRequirementError(item, 'concluir') !== null,
   );
 
   if (!checklist) {
@@ -170,17 +168,29 @@ export function ChecklistDetailPage() {
         itemId: commentTarget.id,
         comment,
       });
+      const isText = normalizeEvidenceType(commentTarget.evidenceType) === 'text';
       notify(
         'success',
-        comment.trim() ? 'Comentário salvo' : 'Comentário removido',
+        isText
+          ? comment.trim()
+            ? 'Evidência textual salva'
+            : 'Evidência textual removida'
+          : comment.trim()
+            ? 'Comentário salvo'
+            : 'Comentário removido',
         commentTarget.title,
       );
       setCommentTarget(null);
       setComment('');
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : 'Não foi possível salvar o comentário.';
+      const message =
+        caught instanceof Error
+          ? caught.message
+          : normalizeEvidenceType(commentTarget.evidenceType) === 'text'
+            ? 'Não foi possível salvar a evidência textual.'
+            : 'Não foi possível salvar o comentário.';
       setActionError(message);
-      notify('error', 'Falha ao salvar comentário', message);
+      notify('error', 'Falha ao salvar', message);
     } finally {
       setCommenting(false);
     }
@@ -365,7 +375,7 @@ export function ChecklistDetailPage() {
             <Button
               kind="primary"
               renderIcon={Checkmark}
-              disabled={summary.pending > 0 || summary.total === 0 || approvedMissingPhotos.length > 0}
+              disabled={summary.pending > 0 || summary.total === 0 || approvedMissingEvidence.length > 0}
               onClick={() => setCompleteOpen(true)}
             >
               Finalizar checklist
@@ -387,13 +397,13 @@ export function ChecklistDetailPage() {
           para habilitar a conclusão.
         </p>
       )}
-      {!isComplete && approvedMissingPhotos.length > 0 && (
+      {!isComplete && approvedMissingEvidence.length > 0 && (
         <p className="detail-action-hint">
-          {approvedMissingPhotos.length}{' '}
-          {approvedMissingPhotos.length === 1
-            ? 'item aprovado está abaixo do mínimo de fotos'
-            : 'itens aprovados estão abaixo do mínimo de fotos'}{' '}
-          — anexe as fotos necessárias para habilitar a conclusão.
+          {approvedMissingEvidence.length}{' '}
+          {approvedMissingEvidence.length === 1
+            ? 'item aprovado não atende à evidência mínima exigida'
+            : 'itens aprovados não atendem à evidência mínima exigida'}{' '}
+          — complete as evidências necessárias para habilitar a conclusão.
         </p>
       )}
 
@@ -582,24 +592,31 @@ export function ChecklistDetailPage() {
               <div className="review-item-list">
                 {group.items.map((item) => {
                   const busy = busyItemId === item.id;
+                  const evidenceType = normalizeEvidenceType(item.evidenceType);
+                  const evidenceInfo = getEvidenceTypeInfo(evidenceType);
+                  const limitText = evidenceLimitText(
+                    evidenceType,
+                    item.minCount ?? 0,
+                    item.maxCount ?? 0,
+                  );
+                  const evidenceError = evidenceRequirementError(item, 'aprovar');
+                  const isTextEvidence = evidenceType === 'text';
                   return (
                     <article className={`review-item review-item--${item.status}`} key={item.id}>
                       <div className="review-item-body">
                         <div className="review-item-title-row">
                           <h3>{item.title}</h3>
+                          <Tag type="purple" size="sm">
+                            {evidenceInfo.label}
+                          </Tag>
                           {item.required && (
                             <Tag type="red" size="sm">
                               Obrigatório
                             </Tag>
                           )}
-                          {(item.minPhotos ?? 0) > 0 && (
+                          {limitText && (
                             <Tag type="blue" size="sm">
-                              Mín. {item.minPhotos} {item.minPhotos === 1 ? 'foto' : 'fotos'}
-                            </Tag>
-                          )}
-                          {(item.maxPhotos ?? 0) > 0 && (
-                            <Tag type="teal" size="sm">
-                              Máx. {item.maxPhotos} {item.maxPhotos === 1 ? 'foto' : 'fotos'}
+                              {limitText}
                             </Tag>
                           )}
                           <ReviewStatusTag status={item.status} size="sm" />
@@ -627,20 +644,29 @@ export function ChecklistDetailPage() {
                           <div className="comment-box">
                             <div className="comment-box-title">
                               <Chat size={16} />
-                              Comentário
+                              {isTextEvidence ? 'Evidência textual' : 'Comentário'}
                             </div>
                             <p>{item.comment}</p>
                           </div>
                         )}
 
-                        <ChecklistAttachments
-                          checklistId={checklist.id}
-                          itemId={item.id}
-                          itemTitle={item.title}
-                          attachments={item.attachments || []}
-                          minPhotos={item.minPhotos ?? 0}
-                          maxPhotos={item.maxPhotos ?? 0}
-                        />
+                        {isTextEvidence ? (
+                          <p className="attachments-hint">
+                            Este item usa evidência textual.
+                            {limitText ? ` ${limitText}.` : ''} Use o botão{' '}
+                            {item.comment ? '“Editar texto”' : '“Adicionar texto”'} abaixo.
+                          </p>
+                        ) : (
+                          <ChecklistAttachments
+                            checklistId={checklist.id}
+                            itemId={item.id}
+                            itemTitle={item.title}
+                            attachments={item.attachments || []}
+                            evidenceType={evidenceType}
+                            minCount={item.minCount ?? 0}
+                            maxCount={item.maxCount ?? 0}
+                          />
+                        )}
                       </div>
 
                       {!isComplete && (
@@ -649,7 +675,8 @@ export function ChecklistDetailPage() {
                             kind={item.status === 'aprovado' ? 'primary' : 'tertiary'}
                             size="sm"
                             renderIcon={Checkmark}
-                            disabled={busy || belowMinPhotos(item)}
+                            disabled={busy || Boolean(evidenceError)}
+                            title={evidenceError ?? undefined}
                             onClick={() => void approve(item)}
                           >
                             {busy ? 'Salvando…' : item.status === 'aprovado' ? 'Aprovado' : 'Aprovar'}
@@ -670,7 +697,13 @@ export function ChecklistDetailPage() {
                             disabled={busy}
                             onClick={() => openComment(item)}
                           >
-                            {item.comment ? 'Editar comentário' : 'Comentar'}
+                            {isTextEvidence
+                              ? item.comment
+                                ? 'Editar texto'
+                                : 'Adicionar texto'
+                              : item.comment
+                                ? 'Editar comentário'
+                                : 'Comentar'}
                           </Button>
                         </div>
                       )}
@@ -684,7 +717,13 @@ export function ChecklistDetailPage() {
                             disabled={busy}
                             onClick={() => openComment(item)}
                           >
-                            {item.comment ? 'Editar comentário' : 'Comentar'}
+                            {isTextEvidence
+                              ? item.comment
+                                ? 'Editar texto'
+                                : 'Adicionar texto'
+                              : item.comment
+                                ? 'Editar comentário'
+                                : 'Comentar'}
                           </Button>
                         </div>
                       )}
@@ -819,36 +858,57 @@ export function ChecklistDetailPage() {
         <p className="char-count">{reason.length}/800</p>
       </Modal>
 
-      <Modal
-        open={Boolean(commentTarget)}
-        modalHeading="Comentário do item"
-        modalLabel={commentTarget?.section}
-        primaryButtonText={commenting ? 'Salvando…' : 'Salvar comentário'}
-        secondaryButtonText="Cancelar"
-        primaryButtonDisabled={commenting}
-        onRequestSubmit={() => void saveComment()}
-        onRequestClose={() => {
-          if (!commenting) {
-            setCommentTarget(null);
-            setComment('');
-          }
-        }}
-      >
-        <p className="modal-copy">
-          <strong>{commentTarget?.title}</strong>
-          <br />O comentário fica visível no item e é registrado no histórico. Deixe em branco para remover.
-        </p>
-        <TextArea
-          id="item-comment"
-          labelText="Comentário"
-          placeholder="Adicione uma observação para este item."
-          value={comment}
-          rows={4}
-          maxLength={1000}
-          onChange={(event) => setComment(event.target.value)}
-        />
-        <p className="char-count">{comment.length}/1000</p>
-      </Modal>
+      {(() => {
+        const targetIsText = normalizeEvidenceType(commentTarget?.evidenceType) === 'text';
+        const targetMax = targetIsText ? commentTarget?.maxCount ?? 0 : 0;
+        const commentLimit = targetMax > 0 ? Math.min(targetMax, 5000) : 1000;
+        const overLimit = targetMax > 0 && comment.trim().length > targetMax;
+        return (
+          <Modal
+            open={Boolean(commentTarget)}
+            modalHeading={targetIsText ? 'Evidência textual do item' : 'Comentário do item'}
+            modalLabel={commentTarget?.section}
+            primaryButtonText={
+              commenting ? 'Salvando…' : targetIsText ? 'Salvar texto' : 'Salvar comentário'
+            }
+            secondaryButtonText="Cancelar"
+            primaryButtonDisabled={commenting || overLimit}
+            onRequestSubmit={() => void saveComment()}
+            onRequestClose={() => {
+              if (!commenting) {
+                setCommentTarget(null);
+                setComment('');
+              }
+            }}
+          >
+            <p className="modal-copy">
+              <strong>{commentTarget?.title}</strong>
+              <br />
+              {targetIsText
+                ? 'O texto é a evidência deste item e é registrado no histórico.'
+                : 'O comentário fica visível no item e é registrado no histórico. Deixe em branco para remover.'}
+            </p>
+            <TextArea
+              id="item-comment"
+              labelText={targetIsText ? 'Evidência textual' : 'Comentário'}
+              placeholder={
+                targetIsText
+                  ? 'Descreva a evidência observada para este item.'
+                  : 'Adicione uma observação para este item.'
+              }
+              value={comment}
+              rows={4}
+              maxLength={commentLimit}
+              invalid={overLimit}
+              invalidText={`Máximo de ${targetMax} caracteres.`}
+              onChange={(event) => setComment(event.target.value)}
+            />
+            <p className="char-count">
+              {comment.trim().length}/{commentLimit}
+            </p>
+          </Modal>
+        );
+      })()}
 
       <ConfirmModal
         open={completeOpen}

@@ -6,15 +6,15 @@ Aplicação de checklists com templates reutilizáveis, aprovação/reprovação
 
 ## Funcionalidades
 
-- **Templates de checklist** com nome, categoria, descrição, seções e itens (obrigatórios ou não), com **quantidade mínima e máxima de fotos** por item (`0` = sem mínimo / sem limite).
+- **Templates de checklist** com nome, categoria, descrição, seções e itens (obrigatórios ou não), com **tipo de evidência** por item — **Foto**, **Vídeo**, **Documento** ou **Texto** — e **quantidade mínima e máxima** (`0` = sem mínimo / sem limite).
 - **Checklists gerados a partir de templates**, com cópia independente dos itens, edição de título, responsável e observações.
 - **Identificação operacional** do checklist com **Cliente**, **AFL Code**, **OC** e **Site ID**, exibida na listagem e no detalhe.
 - **Três modos de visualização**: tabela, cartões e quadro Kanban, com preferência salva no navegador.
 - **Filtros e classificação**: por status, com reprovações, busca textual e classificação por título, AFL Code, progresso, status ou atualização.
 - **Tabela paginada** com 10, 15, 25 ou 50 checklists por página e cabeçalhos ordenáveis.
 - **Exportação ao concluir**: gera um ZIP (ou partes ZIP de até 40 MB para exportações grandes) com todos os anexos, `resumo.csv` e `checklist.json`, salvo no Drive, com uma **página externa de download** e link compartilhável.
-- **Aprovação e reprovação** de cada item; a reprovação exige um motivo e a aprovação exige respeitar o mínimo de fotos definido no template.
-- **Limite de fotos por item**: o upload de imagens é bloqueado ao atingir o máximo definido; vídeos e outros arquivos não contam para o limite.
+- **Aprovação e reprovação** de cada item; a reprovação exige um motivo e a aprovação exige respeitar a evidência mínima definida no template.
+- **Evidências por tipo**: itens de foto aceitam apenas imagens, de vídeo apenas vídeos, de documento apenas arquivos (não foto/vídeo) e de texto usam o campo de evidência textual (com mínimo/máximo em caracteres). O upload é bloqueado ao atingir o máximo definido.
 - **Progresso visual** com contagem de aprovados, reprovados e pendentes.
 - **Conclusão** somente quando todos os itens foram avaliados, com opção de reabrir.
 - **Anexos por item e anexos gerais do checklist**: fotos, vídeos e arquivos armazenados no Google Drive, com upload por seletor ou **drag and drop**, pré-visualização de fotos com navegação, abertura, remoção e barra de progresso.
@@ -150,9 +150,9 @@ Sem essas variáveis, o Vite local usa o modo demonstração.
 | Aba | Conteúdo |
 | --- | --- |
 | `Templates` | `id`, `name`, `description`, `category`, `createdAt`, `updatedAt` |
-| `TemplateItems` | `id`, `templateId`, `section`, `title`, `description`, `required`, `order`, `minPhotos`, `maxPhotos` |
+| `TemplateItems` | `id`, `templateId`, `section`, `title`, `description`, `required`, `order`, `evidenceType`, `minCount`, `maxCount` |
 | `Checklists` | `id`, `templateId`, `templateName`, `title`, `client`, `aflCode`, `oc`, `siteId`, `assignee`, `notes`, `status`, `createdAt`, `updatedAt`, `completedAt` |
-| `ChecklistItems` | `id`, `checklistId`, `templateItemId`, `section`, `title`, `description`, `required`, `order`, `status`, `reason`, `reviewedBy`, `reviewedAt`, `minPhotos`, `maxPhotos` |
+| `ChecklistItems` | `id`, `checklistId`, `templateItemId`, `section`, `title`, `description`, `required`, `order`, `status`, `reason`, `reviewedBy`, `reviewedAt`, `evidenceType`, `minCount`, `maxCount` |
 | `Attachments` | `id`, `checklistId`, `itemId` (vazio para anexos gerais), `fileName`, `mimeType`, `size`, `driveFileId`, `driveUrl`, `kind`, `createdAt`, `uploadedBy` |
 | `Exports` | `token`, `checklistId`, `checklistTitle`, `fileName`, `driveFileId`, `driveUrl`, `downloadUrl`, `size`, `attachmentCount`, `itemCount`, `createdAt`, `summary` (JSON), `mode`, `partCount`, `parts` (JSON), `manifestFileId`, `exportFolderId` |
 | `History` | `id`, `timestamp`, `actor`, `action`, `entityType`, `entityId`, `entityName`, `details` (JSON) |
@@ -163,9 +163,10 @@ Status de item: `pendente`, `aprovado` ou `reprovado`.
 ### Decisões importantes
 
 - Ao criar um checklist, os itens são **copiados** do template. Editar ou excluir o template depois **não altera** checklists existentes.
-- As quantidades mínima e máxima de fotos também são copiadas para o checklist no momento da criação. `0` significa “não exigir mínimo” e “sem limite máximo”.
-- A quantidade máxima conta apenas anexos de imagem (`kind = image`); ao atingi-la, novos uploads de fotos são recusados pelo frontend e pelo servidor.
-- A quantidade mínima é validada ao aprovar o item e novamente ao concluir o checklist; itens aprovados abaixo do mínimo bloqueiam a conclusão.
+- O tipo de evidência (`photo`, `video`, `document` ou `text`) e as quantidades mínima e máxima também são copiados para o checklist no momento da criação. `0` significa “não exigir mínimo” e “sem limite máximo”.
+- Cada item aceita apenas o tipo de evidência configurado: foto (`image`), vídeo (`video`), documento (`file`) ou texto. O limite máximo é validado no frontend e no servidor; para itens de texto, mínimo e máximo são medidos em caracteres.
+- A evidência mínima é validada ao aprovar o item e novamente ao concluir o checklist; itens aprovados sem a evidência mínima bloqueiam a conclusão.
+- Planilhas antigas com as colunas `minPhotos`/`maxPhotos` são lidas com fallback automático para `minCount`/`maxCount` e assumem `evidenceType = photo` quando a coluna ainda não existe.
 - Planilhas já existentes recebem automaticamente as colunas novas (`aflCode`, `oc`, `siteId`) na primeira requisição; os registros antigos ficam com esses campos vazios.
 - Anexos são armazenados no Google Drive, na pasta **AFL Docs Checklist - Anexos**, com uma subpasta por checklist nomeada como **AFL Code - OC - Site ID - Nome do template**, uma subpasta por item (`01 - Título do item`) e uma subpasta **00 - Anexos do checklist** para arquivos gerais.
 - Anexos gerais são gravados com `itemId` vazio e aparecem na seção **Anexos do checklist**, separados dos anexos de cada item.

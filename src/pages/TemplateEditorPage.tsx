@@ -5,6 +5,8 @@ import {
   Button,
   Checkbox,
   InlineNotification,
+  Select,
+  SelectItem,
   Tag,
   TextArea,
   TextInput,
@@ -17,7 +19,14 @@ import { useNotifications } from '../context/NotificationContext';
 import { PageHeader } from '../components/PageHeader';
 import { EmptyState } from '../components/EmptyState';
 import { formatDateTime } from '../lib/format';
-import type { TemplateItemInput } from '../types';
+import {
+  EVIDENCE_TYPES,
+  evidenceUnit,
+  getEvidenceTypeInfo,
+  normalizeEvidenceType,
+  templateItemEvidenceError,
+} from '../lib/evidence';
+import type { EvidenceType, TemplateItemInput } from '../types';
 
 interface DraftItem {
   key: string;
@@ -25,8 +34,9 @@ interface DraftItem {
   title: string;
   description: string;
   required: boolean;
-  minPhotos: string;
-  maxPhotos: string;
+  evidenceType: EvidenceType;
+  minCount: string;
+  maxCount: string;
 }
 
 function makeKey(): string {
@@ -35,10 +45,19 @@ function makeKey(): string {
 }
 
 function emptyItem(section = 'Geral'): DraftItem {
-  return { key: makeKey(), section, title: '', description: '', required: false, minPhotos: '0', maxPhotos: '0' };
+  return {
+    key: makeKey(),
+    section,
+    title: '',
+    description: '',
+    required: false,
+    evidenceType: 'photo',
+    minCount: '0',
+    maxCount: '0',
+  };
 }
 
-function parsePhotoLimit(value: string): number | null {
+function parseCount(value: string): number | null {
   const trimmed = value.trim();
   if (!trimmed) return 0;
   if (!/^\d+$/.test(trimmed)) return null;
@@ -65,8 +84,9 @@ export function TemplateEditorPage() {
           title: item.title,
           description: item.description,
           required: item.required,
-          minPhotos: String(item.minPhotos ?? 0),
-          maxPhotos: String(item.maxPhotos ?? 0),
+          evidenceType: normalizeEvidenceType(item.evidenceType),
+          minCount: String(item.minCount ?? 0),
+          maxCount: String(item.maxCount ?? 0),
         }))
       : [emptyItem('Geral')],
   );
@@ -138,21 +158,11 @@ export function TemplateEditorPage() {
 
     const parsedLimits = items.map((item) => ({
       key: item.key,
-      minPhotos: parsePhotoLimit(item.minPhotos),
-      maxPhotos: parsePhotoLimit(item.maxPhotos),
+      minCount: parseCount(item.minCount),
+      maxCount: parseCount(item.maxCount),
     }));
-    if (parsedLimits.some((limit) => limit.minPhotos === null || limit.maxPhotos === null)) {
-      setFormError('As quantidades mínima e máxima de fotos devem ser números inteiros maiores ou iguais a zero.');
-      return;
-    }
-    const invalidRange = parsedLimits.find(
-      (limit) => (limit.maxPhotos as number) > 0 && (limit.minPhotos as number) > (limit.maxPhotos as number),
-    );
-    if (invalidRange) {
-      const index = items.findIndex((item) => item.key === invalidRange.key);
-      setFormError(
-        `No item ${index + 1}, a quantidade mínima de fotos não pode ser maior que a máxima.`,
-      );
+    if (parsedLimits.some((limit) => limit.minCount === null || limit.maxCount === null)) {
+      setFormError('As quantidades mínima e máxima devem ser números inteiros maiores ou iguais a zero.');
       return;
     }
 
@@ -162,10 +172,31 @@ export function TemplateEditorPage() {
       title: item.title.trim(),
       description: item.description.trim(),
       required: item.required,
-      minPhotos: parsedLimits[index].minPhotos as number,
-      maxPhotos: parsedLimits[index].maxPhotos as number,
+      evidenceType: item.evidenceType,
+      minCount: parsedLimits[index].minCount as number,
+      maxCount: parsedLimits[index].maxCount as number,
       order: index,
     }));
+
+    const invalidEvidence = payloadItems.find((item) =>
+      templateItemEvidenceError({
+        evidenceType: normalizeEvidenceType(item.evidenceType),
+        minCount: item.minCount ?? 0,
+        maxCount: item.maxCount ?? 0,
+        title: item.title,
+      }),
+    );
+    if (invalidEvidence) {
+      setFormError(
+        templateItemEvidenceError({
+          evidenceType: normalizeEvidenceType(invalidEvidence.evidenceType),
+          minCount: invalidEvidence.minCount ?? 0,
+          maxCount: invalidEvidence.maxCount ?? 0,
+          title: invalidEvidence.title,
+        }) ?? 'Revise as quantidades mínima e máxima.',
+      );
+      return;
+    }
 
     setSaving(true);
     setFormError(null);
@@ -280,19 +311,24 @@ export function TemplateEditorPage() {
                     <Tag type="outline" size="sm">
                       {item.section.trim() || 'Geral'}
                     </Tag>
+                    <Tag type="purple" size="sm">
+                      {getEvidenceTypeInfo(item.evidenceType).label}
+                    </Tag>
                     {item.required && (
                       <Tag type="red" size="sm">
                         Obrigatório
                       </Tag>
                     )}
-                    {(parsePhotoLimit(item.minPhotos) ?? 0) > 0 && (
+                    {(parseCount(item.minCount) ?? 0) > 0 && (
                       <Tag type="blue" size="sm">
-                        Mín. {parsePhotoLimit(item.minPhotos)} {parsePhotoLimit(item.minPhotos) === 1 ? 'foto' : 'fotos'}
+                        Mín. {parseCount(item.minCount)}{' '}
+                        {evidenceUnit(item.evidenceType, parseCount(item.minCount) ?? 1)}
                       </Tag>
                     )}
-                    {(parsePhotoLimit(item.maxPhotos) ?? 0) > 0 && (
+                    {(parseCount(item.maxCount) ?? 0) > 0 && (
                       <Tag type="teal" size="sm">
-                        Máx. {parsePhotoLimit(item.maxPhotos)} {parsePhotoLimit(item.maxPhotos) === 1 ? 'foto' : 'fotos'}
+                        Máx. {parseCount(item.maxCount)}{' '}
+                        {evidenceUnit(item.evidenceType, parseCount(item.maxCount) ?? 1)}
                       </Tag>
                     )}
                     <div className="editor-item-actions">
@@ -355,25 +391,45 @@ export function TemplateEditorPage() {
                         onChange={(event) => updateItem(item.key, { description: event.target.value })}
                       />
                     </div>
+                    <div className="form-grid-full">
+                      <Select
+                        id={`evidence-type-${item.key}`}
+                        labelText="Tipo de evidência"
+                        value={item.evidenceType}
+                        onChange={(event) =>
+                          updateItem(item.key, {
+                            evidenceType: normalizeEvidenceType(event.target.value),
+                          })
+                        }
+                      >
+                        {EVIDENCE_TYPES.map((info) => (
+                          <SelectItem
+                            key={info.value}
+                            value={info.value}
+                            text={`${info.label} — ${info.description}`}
+                          />
+                        ))}
+                      </Select>
+                    </div>
                     <TextInput
-                      id={`min-photos-${item.key}`}
-                      labelText="Mínimo de fotos (0 = não exigir)"
+                      id={`min-count-${item.key}`}
+                      labelText={`Mínimo de ${getEvidenceTypeInfo(item.evidenceType).plural} (0 = não exigir)`}
                       type="number"
                       min={0}
                       step={1}
                       placeholder="0"
-                      value={item.minPhotos}
-                      onChange={(event) => updateItem(item.key, { minPhotos: event.target.value })}
+                      value={item.minCount}
+                      onChange={(event) => updateItem(item.key, { minCount: event.target.value })}
                     />
                     <TextInput
-                      id={`max-photos-${item.key}`}
-                      labelText="Máximo de fotos (0 = sem limite)"
+                      id={`max-count-${item.key}`}
+                      labelText={`Máximo de ${getEvidenceTypeInfo(item.evidenceType).plural} (0 = sem limite)`}
                       type="number"
                       min={0}
                       step={1}
                       placeholder="0"
-                      value={item.maxPhotos}
-                      onChange={(event) => updateItem(item.key, { maxPhotos: event.target.value })}
+                      value={item.maxCount}
+                      onChange={(event) => updateItem(item.key, { maxCount: event.target.value })}
                     />
                     <div className="form-grid-full">
                       <Checkbox

@@ -12,11 +12,17 @@ import {
   Video,
   View,
 } from '@carbon/icons-react';
-import type { Attachment } from '../../types';
+import type { Attachment, EvidenceType } from '../../types';
 import { useData } from '../../context/DataContext';
 import { useNotifications } from '../../context/NotificationContext';
 import { ConfirmModal } from '../ConfirmModal';
 import { formatDateTime, formatFileSize } from '../../lib/format';
+import {
+  countEvidenceAttachments,
+  evidenceAttachmentKind,
+  evidenceUnit,
+  getEvidenceTypeInfo,
+} from '../../lib/evidence';
 
 const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 const MAX_CHECKLIST_ATTACHMENT_BYTES = 40 * 1024 * 1024;
@@ -26,8 +32,9 @@ interface ChecklistAttachmentsProps {
   itemId: string;
   itemTitle: string;
   attachments: Attachment[];
-  minPhotos?: number;
-  maxPhotos?: number;
+  evidenceType?: EvidenceType;
+  minCount?: number;
+  maxCount?: number;
 }
 
 function fileToBase64(
@@ -106,8 +113,9 @@ export function ChecklistAttachments({
   itemId,
   itemTitle,
   attachments,
-  minPhotos = 0,
-  maxPhotos = 0,
+  evidenceType,
+  minCount = 0,
+  maxCount = 0,
 }: ChecklistAttachmentsProps) {
   const { uploadAttachment, deleteAttachment } = useData();
   const { notify } = useNotifications();
@@ -120,14 +128,29 @@ export function ChecklistAttachments({
   const [preview, setPreview] = useState<Attachment | null>(null);
   const maxFileBytes = itemId ? MAX_ATTACHMENT_BYTES : MAX_CHECKLIST_ATTACHMENT_BYTES;
   const maxFileLabel = itemId ? '20 MB' : '40 MB';
-  const photoCount = attachments.filter((attachment) => attachment.kind === 'image').length;
-  const hasPhotoLimit = Boolean(itemId) && (minPhotos > 0 || maxPhotos > 0);
-  const photoLimitLabel = [
-    maxPhotos > 0 ? `Máximo de ${maxPhotos} ${maxPhotos === 1 ? 'foto' : 'fotos'}` : '',
-    minPhotos > 0 ? `mínimo de ${minPhotos} ${minPhotos === 1 ? 'foto' : 'fotos'}` : '',
+  const evidenceInfo = getEvidenceTypeInfo(evidenceType);
+  const expectedKind = itemId ? evidenceAttachmentKind(evidenceType) : null;
+  const evidenceCount = countEvidenceAttachments(attachments, evidenceType);
+  const hasEvidenceLimit = Boolean(itemId) && (minCount > 0 || maxCount > 0);
+  const minLabelUnit = minCount === 1 ? evidenceInfo.singular : evidenceInfo.plural;
+  const limitLabel = [
+    maxCount > 0 ? `Máximo de ${maxCount} ${maxCount === 1 ? evidenceInfo.singular : evidenceInfo.plural}` : '',
+    minCount > 0 ? `mínimo de ${minCount} ${minLabelUnit}` : '',
   ]
     .filter(Boolean)
     .join(' · ');
+  const acceptedKinds: Record<string, string> = {
+    image: 'image/*',
+    video: 'video/*',
+  };
+  const inputAccept = expectedKind ? acceptedKinds[expectedKind] : undefined;
+
+  const fileKind = (file: File) => {
+    const mime = file.type || '';
+    if (mime.startsWith('image/')) return 'image';
+    if (mime.startsWith('video/')) return 'video';
+    return 'file';
+  };
 
   const handleFiles = async (files: FileList | null) => {
     if (!files || files.length === 0) return;
@@ -135,11 +158,12 @@ export function ChecklistAttachments({
     const failures: string[] = [];
     let uploaded = 0;
     let completed = 0;
-    let currentPhotoCount = photoCount;
+    let currentEvidenceCount = evidenceCount;
 
     for (let index = 0; index < selected.length; index += 1) {
       const file = selected[index];
-      const isImage = (file.type || '').startsWith('image/');
+      const selectedKind = fileKind(file);
+      const isEvidenceFile = Boolean(expectedKind) && selectedKind === expectedKind;
       setUploading({
         total: selected.length,
         completed,
@@ -149,9 +173,25 @@ export function ChecklistAttachments({
         phase: 'reading',
       });
 
-      if (isImage && itemId && maxPhotos > 0 && currentPhotoCount >= maxPhotos) {
+      if (itemId && expectedKind && selectedKind !== expectedKind) {
         failures.push(
-          `${file.name}: limite de ${maxPhotos} ${maxPhotos === 1 ? 'foto' : 'fotos'} atingido`,
+          `${file.name}: este item aceita apenas ${evidenceInfo.plural}`,
+        );
+        completed += 1;
+        setUploading({
+          total: selected.length,
+          completed,
+          fileName: file.name,
+          fileSize: file.size,
+          readPercent: 100,
+          phase: 'done',
+        });
+        continue;
+      }
+
+      if (isEvidenceFile && maxCount > 0 && currentEvidenceCount >= maxCount) {
+        failures.push(
+          `${file.name}: limite de ${maxCount} ${maxCount === 1 ? evidenceInfo.singular : evidenceInfo.plural} atingido`,
         );
         completed += 1;
         setUploading({
@@ -201,7 +241,7 @@ export function ChecklistAttachments({
           dataBase64,
         });
         uploaded += 1;
-        if (isImage) currentPhotoCount += 1;
+        if (isEvidenceFile) currentEvidenceCount += 1;
       } catch (error) {
         failures.push(
           `${file.name}: ${error instanceof Error ? error.message : 'falha no upload'}`,
@@ -381,14 +421,14 @@ export function ChecklistAttachments({
               {attachments.length}
             </Tag>
           )}
-          {hasPhotoLimit && (
+          {hasEvidenceLimit && (
             <Tag
-              type={minPhotos > 0 && photoCount < minPhotos ? 'red' : 'blue'}
+              type={minCount > 0 && evidenceCount < minCount ? 'red' : 'blue'}
               size="sm"
             >
-              {photoCount}
-              {maxPhotos > 0 ? `/${maxPhotos}` : ''} {photoCount === 1 ? 'foto' : 'fotos'}
-              {minPhotos > 0 ? ` (mín. ${minPhotos})` : ''}
+              {evidenceCount}
+              {maxCount > 0 ? `/${maxCount}` : ''} {evidenceUnit(evidenceType, evidenceCount)}
+              {minCount > 0 ? ` (mín. ${minCount})` : ''}
             </Tag>
           )}
         </div>
@@ -407,6 +447,7 @@ export function ChecklistAttachments({
             type="file"
             multiple
             hidden
+            accept={inputAccept}
             onChange={(event) => void handleFiles(event.target.files)}
           />
         </div>
@@ -443,19 +484,22 @@ export function ChecklistAttachments({
         </div>
       )}
 
-      {hasPhotoLimit && (
+      {itemId && expectedKind && (
         <p className="attachments-hint">
-          {photoLimitLabel}. Fotos contam para o limite; vídeos e arquivos não.
-          {minPhotos > 0 && photoCount < minPhotos
-            ? ` Faltam ${minPhotos - photoCount} ${minPhotos - photoCount === 1 ? 'foto' : 'fotos'} para atingir o mínimo.`
+          Este item aceita apenas {evidenceInfo.plural}.
+          {hasEvidenceLimit ? ` ${limitLabel}.` : ''}
+          {minCount > 0 && evidenceCount < minCount
+            ? ` Faltam ${minCount - evidenceCount} ${evidenceUnit(
+                evidenceType,
+                minCount - evidenceCount,
+              )} para atingir o mínimo.`
             : ''}
         </p>
       )}
 
       {attachments.length === 0 ? (
         <p className="attachments-hint">
-          Arraste e solte arquivos aqui ou use Anexar. Fotos, vídeos ou arquivos de até{' '}
-          {maxFileLabel}.
+          Arraste e solte arquivos aqui ou use Anexar. Tamanho máximo por arquivo: {maxFileLabel}.
         </p>
       ) : (
         <div className="attachment-grid">

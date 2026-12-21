@@ -9,7 +9,7 @@
  * Depois crie uma nova versão da implantação do Web App.
  */
 
-var VERSION = '1.8.0';
+var VERSION = '1.9.0';
 
 var SHEETS = {
   templates: 'Templates',
@@ -30,7 +30,7 @@ var EXPORTS_FOLDER_NAME = 'Exportacoes';
 
 var HEADERS = {
   Templates: ['id', 'name', 'description', 'category', 'createdAt', 'updatedAt'],
-  TemplateItems: ['id', 'templateId', 'section', 'title', 'description', 'required', 'order', 'minPhotos', 'maxPhotos'],
+  TemplateItems: ['id', 'templateId', 'section', 'title', 'description', 'required', 'order', 'evidenceType', 'minCount', 'maxCount'],
   Checklists: [
     'id',
     'templateId',
@@ -61,8 +61,9 @@ var HEADERS = {
     'comment',
     'reviewedBy',
     'reviewedAt',
-    'minPhotos',
-    'maxPhotos',
+    'evidenceType',
+    'minCount',
+    'maxCount',
   ],
   Attachments: [
     'id',
@@ -481,8 +482,9 @@ function seedIfEmpty() {
         description: item[2],
         required: item[3],
         order: index,
-        minPhotos: 0,
-        maxPhotos: 0,
+        evidenceType: 'photo',
+        minCount: 0,
+        maxCount: 0,
       });
     });
 
@@ -671,8 +673,9 @@ function rowToTemplateItem(row) {
     title: toText(row.title),
     description: toText(row.description),
     required: toBool(row.required),
-    minPhotos: Math.max(0, Math.floor(toNumber(row.minPhotos, 0))),
-    maxPhotos: Math.max(0, Math.floor(toNumber(row.maxPhotos, 0))),
+    evidenceType: normalizeEvidenceType(row.evidenceType),
+    minCount: rowCount(row, 'minCount', 'minPhotos'),
+    maxCount: rowCount(row, 'maxCount', 'maxPhotos'),
     order: toNumber(row.order, 0),
   };
 }
@@ -707,8 +710,9 @@ function rowToChecklistItem(row) {
     title: toText(row.title),
     description: toText(row.description),
     required: toBool(row.required),
-    minPhotos: Math.max(0, Math.floor(toNumber(row.minPhotos, 0))),
-    maxPhotos: Math.max(0, Math.floor(toNumber(row.maxPhotos, 0))),
+    evidenceType: normalizeEvidenceType(row.evidenceType),
+    minCount: rowCount(row, 'minCount', 'minPhotos'),
+    maxCount: rowCount(row, 'maxCount', 'maxPhotos'),
     order: toNumber(row.order, 0),
     status: status,
     reason: toText(row.reason),
@@ -754,14 +758,69 @@ function rowToHistory(row) {
   };
 }
 
-function countPhotos(attachments) {
+var EVIDENCE_TYPES = ['photo', 'video', 'document', 'text'];
+
+var EVIDENCE_INFO = {
+  photo: { label: 'Foto', singular: 'foto', plural: 'fotos', kind: 'image' },
+  video: { label: 'Vídeo', singular: 'vídeo', plural: 'vídeos', kind: 'video' },
+  document: { label: 'Documento', singular: 'documento', plural: 'documentos', kind: 'file' },
+  text: { label: 'Texto', singular: 'caractere', plural: 'caracteres', kind: null },
+};
+
+function normalizeEvidenceType(value) {
+  var type = toText(value);
+  return EVIDENCE_TYPES.indexOf(type) === -1 ? 'photo' : type;
+}
+
+function evidenceInfo(type) {
+  return EVIDENCE_INFO[normalizeEvidenceType(type)];
+}
+
+function evidenceUnit(type, count) {
+  var info = evidenceInfo(type);
+  return count === 1 ? info.singular : info.plural;
+}
+
+function rowCount(row, primary, legacy) {
+  var value = row[primary];
+  if (value === undefined || value === null || value === '') value = row[legacy];
+  return Math.max(0, Math.floor(toNumber(value, 0)));
+}
+
+function countEvidenceAttachments(attachments, type) {
+  var kind = evidenceInfo(type).kind;
+  if (!kind) return 0;
   return (attachments || []).filter(function (attachment) {
-    return attachment.kind === 'image';
+    return attachment.kind === kind;
   }).length;
 }
 
-function photoNoun(count) {
-  return count === 1 ? 'foto' : 'fotos';
+function itemEvidenceCount(item) {
+  var type = normalizeEvidenceType(item.evidenceType);
+  if (type === 'text') return trimText(item.comment).length;
+  return countEvidenceAttachments(item.attachments, type);
+}
+
+function trimText(value) {
+  return toText(value).replace(/^\s+|\s+$/g, '');
+}
+
+function evidenceRequirementError(item, action) {
+  var type = normalizeEvidenceType(item.evidenceType);
+  var info = evidenceInfo(type);
+  var min = toNumber(item.minCount, 0);
+  var max = toNumber(item.maxCount, 0);
+  var count = itemEvidenceCount(item);
+  var suffix = action === 'aprovar' ? 'para ser aprovado.' : 'para a conclusão do checklist.';
+  var prefix = action === 'aprovar' ? 'Este item' : 'O item "' + toText(item.title) + '"';
+
+  if (min > 0 && count < min) {
+    return prefix + ' exige no mínimo ' + min + ' ' + (min === 1 ? info.singular : info.plural) + ' ' + suffix;
+  }
+  if (type === 'text' && max > 0 && count > max) {
+    return prefix + ' permite no máximo ' + max + ' ' + (max === 1 ? info.singular : info.plural) + ' ' + suffix;
+  }
+  return null;
 }
 
 function sortByOrder(a, b) {
@@ -827,8 +886,9 @@ function normalizeTemplateItems(items) {
         title: toText(item.title),
         description: toText(item.description),
         required: Boolean(item.required),
-        minPhotos: Math.max(0, Math.floor(toNumber(item.minPhotos, 0))),
-        maxPhotos: Math.max(0, Math.floor(toNumber(item.maxPhotos, 0))),
+        evidenceType: normalizeEvidenceType(item.evidenceType),
+        minCount: Math.max(0, Math.floor(toNumber(item.minCount !== undefined ? item.minCount : item.minPhotos, 0))),
+        maxCount: Math.max(0, Math.floor(toNumber(item.maxCount !== undefined ? item.maxCount : item.maxPhotos, 0))),
         order: index,
       };
     })
@@ -846,11 +906,11 @@ function saveTemplate(payload) {
     if (!name) throw new Error('Informe o nome do template.');
     if (items.length === 0) throw new Error('Adicione pelo menos um item ao template.');
     var invalidRange = items.filter(function (item) {
-      return item.maxPhotos > 0 && item.minPhotos > item.maxPhotos;
+      return item.maxCount > 0 && item.minCount > item.maxCount;
     })[0];
     if (invalidRange) {
       throw new Error(
-        'No item "' + invalidRange.title + '", a quantidade mínima de fotos não pode ser maior que a máxima.',
+        'No item "' + invalidRange.title + '", a quantidade mínima não pode ser maior que a máxima.',
       );
     }
 
@@ -895,8 +955,9 @@ function saveTemplate(payload) {
         description: item.description,
         required: item.required,
         order: item.order,
-        minPhotos: item.minPhotos,
-        maxPhotos: item.maxPhotos,
+        evidenceType: item.evidenceType,
+        minCount: item.minCount,
+        maxCount: item.maxCount,
       });
     });
 
@@ -1042,8 +1103,9 @@ function createChecklist(payload) {
         title: item.title,
         description: item.description,
         required: item.required,
-        minPhotos: item.minPhotos,
-        maxPhotos: item.maxPhotos,
+        evidenceType: item.evidenceType,
+        minCount: item.minCount,
+        maxCount: item.maxCount,
         order: item.order,
         status: 'pendente',
         reason: '',
@@ -1121,14 +1183,9 @@ function reviewItem(payload) {
       return entry.id === itemId;
     })[0];
     if (!item) throw new Error('Item não encontrado.');
-    if (
-      status === 'aprovado' &&
-      item.minPhotos > 0 &&
-      countPhotos(item.attachments) < item.minPhotos
-    ) {
-      throw new Error(
-        'Este item exige no mínimo ' + item.minPhotos + ' ' + photoNoun(item.minPhotos) + ' para ser aprovado.',
-      );
+    if (status === 'aprovado') {
+      var evidenceError = evidenceRequirementError(item, 'aprovar');
+      if (evidenceError) throw new Error(evidenceError);
     }
 
     var now = nowIso();
@@ -1167,6 +1224,13 @@ function updateItemComment(payload) {
       return entry.id === itemId;
     })[0];
     if (!item) throw new Error('Item não encontrado.');
+    if (
+      normalizeEvidenceType(item.evidenceType) === 'text' &&
+      toNumber(item.maxCount, 0) > 0 &&
+      trimText(comment).length > toNumber(item.maxCount, 0)
+    ) {
+      throw new Error('Este item permite no máximo ' + toNumber(item.maxCount, 0) + ' caracteres.');
+    }
 
     var now = nowIso();
     updateRecord(SHEETS.checklistItems, itemId, { comment: comment });
@@ -1222,8 +1286,21 @@ function uploadAttachment(payload) {
   var fileName = sanitizeFileName(payload.fileName);
   var mimeType = toText(payload.mimeType) || 'application/octet-stream';
   var kind = attachmentKind(mimeType);
-  if (item && kind === 'image' && item.maxPhotos > 0 && countPhotos(item.attachments) >= item.maxPhotos) {
-    throw new Error('Este item permite no máximo ' + item.maxPhotos + ' ' + photoNoun(item.maxPhotos) + '.');
+  if (item) {
+    var itemEvidenceType = normalizeEvidenceType(item.evidenceType);
+    var expectedKind = evidenceInfo(itemEvidenceType).kind;
+    if (!expectedKind) {
+      throw new Error('Este item é do tipo texto e não aceita anexos.');
+    }
+    if (kind !== expectedKind) {
+      throw new Error('Este item aceita apenas ' + evidenceInfo(itemEvidenceType).plural + '.');
+    }
+    var maxCount = toNumber(item.maxCount, 0);
+    if (maxCount > 0 && countEvidenceAttachments(item.attachments, itemEvidenceType) >= maxCount) {
+      throw new Error(
+        'Este item permite no máximo ' + maxCount + ' ' + evidenceUnit(itemEvidenceType, maxCount) + '.',
+      );
+    }
   }
   var actor = actorName(payload.actor);
   var now = nowIso();
@@ -1260,13 +1337,26 @@ function uploadAttachment(payload) {
 
   try {
     withLock(function () {
-      if (itemId && kind === 'image') {
+      if (itemId) {
         var fresh = getChecklistById(checklistId);
         var freshItem = fresh ? fresh.items.filter(function (entry) {
           return entry.id === itemId;
         })[0] : null;
-        if (freshItem && freshItem.maxPhotos > 0 && countPhotos(freshItem.attachments) >= freshItem.maxPhotos) {
-          throw new Error('Este item permite no máximo ' + freshItem.maxPhotos + ' ' + photoNoun(freshItem.maxPhotos) + '.');
+        if (freshItem) {
+          var freshType = normalizeEvidenceType(freshItem.evidenceType);
+          var freshExpectedKind = evidenceInfo(freshType).kind;
+          if (!freshExpectedKind) {
+            throw new Error('Este item é do tipo texto e não aceita anexos.');
+          }
+          if (kind !== freshExpectedKind) {
+            throw new Error('Este item aceita apenas ' + evidenceInfo(freshType).plural + '.');
+          }
+          var freshMax = toNumber(freshItem.maxCount, 0);
+          if (freshMax > 0 && countEvidenceAttachments(freshItem.attachments, freshType) >= freshMax) {
+            throw new Error(
+              'Este item permite no máximo ' + freshMax + ' ' + evidenceUnit(freshType, freshMax) + '.',
+            );
+          }
         }
       }
       appendRecord(SHEETS.attachments, attachment);
@@ -1437,9 +1527,10 @@ function exportChecklist(payload) {
       title: item.title,
       description: item.description,
       required: item.required,
-      minPhotos: item.minPhotos,
-      maxPhotos: item.maxPhotos,
-      photoCount: countPhotos(item.attachments),
+      evidenceType: normalizeEvidenceType(item.evidenceType),
+      minCount: toNumber(item.minCount, 0),
+      maxCount: toNumber(item.maxCount, 0),
+      evidenceCount: itemEvidenceCount(item),
       status: item.status,
       reason: item.reason,
       comment: item.comment,
@@ -1566,14 +1657,15 @@ function exportChecklist(payload) {
         title: item.title,
         status: item.status,
         required: item.required,
-        minPhotos: item.minPhotos,
-        maxPhotos: item.maxPhotos,
+        evidenceType: normalizeEvidenceType(item.evidenceType),
+        minCount: toNumber(item.minCount, 0),
+        maxCount: toNumber(item.maxCount, 0),
         reason: item.reason,
         comment: item.comment,
         reviewedBy: item.reviewedBy,
         reviewedAt: item.reviewedAt,
         attachmentCount: (item.attachments || []).length,
-        photoCount: countPhotos(item.attachments),
+        evidenceCount: itemEvidenceCount(item),
       };
     }),
   };
@@ -2070,18 +2162,14 @@ function completeChecklist(payload) {
     if (pending > 0) {
       throw new Error('Avalie todos os itens antes de concluir o checklist.');
     }
-    var missingPhotos = checklist.items.filter(function (item) {
-      return (
-        item.status === 'aprovado' &&
-        item.minPhotos > 0 &&
-        countPhotos(item.attachments) < item.minPhotos
-      );
-    })[0];
-    if (missingPhotos) {
-      throw new Error(
-        'O item "' + missingPhotos.title + '" exige no mínimo ' + missingPhotos.minPhotos + ' ' +
-          photoNoun(missingPhotos.minPhotos) + ' para a conclusão do checklist.',
-      );
+    var missingEvidenceError = null;
+    checklist.items.forEach(function (item) {
+      if (!missingEvidenceError && item.status === 'aprovado') {
+        missingEvidenceError = evidenceRequirementError(item, 'concluir');
+      }
+    });
+    if (missingEvidenceError) {
+      throw new Error(missingEvidenceError);
     }
 
     var now = nowIso();

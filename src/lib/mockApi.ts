@@ -17,6 +17,15 @@ import type {
   UploadAttachmentInput,
 } from '../types';
 import { createImageThumbnail } from './image';
+import {
+  countEvidenceAttachments,
+  evidenceAttachmentKind,
+  evidenceRequirementError,
+  evidenceUnit,
+  getEvidenceTypeInfo,
+  itemEvidenceCount,
+  normalizeEvidenceType,
+} from './evidence';
 
 const STORAGE_KEY = 'afl-docs-checklist:demo:v4';
 const EXPORTS_STORAGE_KEY = 'afl-docs-checklist:demo:exports:v1';
@@ -47,26 +56,19 @@ function daysAgo(days: number, hour = 9): string {
   return date.toISOString();
 }
 
-function withPhotoDefaults(
-  items: Array<Omit<TemplateItem, 'minPhotos' | 'maxPhotos'>>,
+function withEvidenceDefaults(
+  items: Array<Omit<TemplateItem, 'evidenceType' | 'minCount' | 'maxCount'>>,
 ): TemplateItem[] {
-  return items.map((item) => ({ ...item, minPhotos: 0, maxPhotos: 0 }));
-}
-
-function photoCount(attachments: { kind: string }[] | undefined): number {
-  return (attachments || []).filter((attachment) => attachment.kind === 'image').length;
-}
-
-function photoLimitError(min: number, action: 'aprovar' | 'concluir'): string {
-  const noun = min === 1 ? 'foto' : 'fotos';
-  if (action === 'aprovar') {
-    return `Este item exige no mínimo ${min} ${noun} para ser aprovado.`;
-  }
-  return `Este item exige no mínimo ${min} ${noun} para a conclusão do checklist.`;
+  return items.map((item) => ({
+    ...item,
+    evidenceType: 'photo',
+    minCount: 0,
+    maxCount: 0,
+  }));
 }
 
 function seedData(): DemoData {
-  const docsItems = withPhotoDefaults([
+  const docsItems = withEvidenceDefaults([
     {
       id: 'ti-docs-sumario',
       section: 'Conteúdo',
@@ -133,7 +135,7 @@ function seedData(): DemoData {
     },
   ]);
 
-  const releaseItems = withPhotoDefaults([
+  const releaseItems = withEvidenceDefaults([
     {
       id: 'ti-rel-regressao',
       section: 'Qualidade',
@@ -372,8 +374,9 @@ function normalizeItems(items: TemplateInput['items']): TemplateItem[] {
       title: item.title.trim(),
       description: (item.description || '').trim(),
       required: Boolean(item.required),
-      minPhotos: Math.max(0, Math.floor(Number(item.minPhotos) || 0)),
-      maxPhotos: Math.max(0, Math.floor(Number(item.maxPhotos) || 0)),
+      evidenceType: normalizeEvidenceType(item.evidenceType),
+      minCount: Math.max(0, Math.floor(Number(item.minCount) || 0)),
+      maxCount: Math.max(0, Math.floor(Number(item.maxCount) || 0)),
       order: index,
     }))
     .filter((item) => item.title.length > 0);
@@ -566,8 +569,9 @@ export const mockApi: ChecklistApi = {
         title: item.title,
         description: item.description,
         required: item.required,
-        minPhotos: item.minPhotos ?? 0,
-        maxPhotos: item.maxPhotos ?? 0,
+        evidenceType: normalizeEvidenceType(item.evidenceType),
+        minCount: item.minCount ?? 0,
+        maxCount: item.maxCount ?? 0,
         order: item.order,
         status: 'pendente',
         reason: '',
@@ -643,9 +647,9 @@ export const mockApi: ChecklistApi = {
     if (input.status === 'reprovado' && !(input.reason || '').trim()) {
       throw new Error('Informe o motivo da reprovação.');
     }
-    const minPhotos = item.minPhotos ?? 0;
-    if (input.status === 'aprovado' && minPhotos > 0 && photoCount(item.attachments) < minPhotos) {
-      throw new Error(photoLimitError(minPhotos, 'aprovar'));
+    const evidenceError = evidenceRequirementError(item, 'aprovar');
+    if (input.status === 'aprovado' && evidenceError) {
+      throw new Error(evidenceError);
     }
 
     item.status = input.status;
@@ -679,6 +683,14 @@ export const mockApi: ChecklistApi = {
     if (!checklist) throw new Error('Checklist não encontrado.');
     const item = checklist.items.find((entry) => entry.id === input.itemId);
     if (!item) throw new Error('Item não encontrado.');
+
+    if (
+      normalizeEvidenceType(item.evidenceType) === 'text' &&
+      (item.maxCount ?? 0) > 0 &&
+      input.comment.trim().length > (item.maxCount ?? 0)
+    ) {
+      throw new Error(`Este item permite no máximo ${item.maxCount} caracteres.`);
+    }
 
     item.comment = input.comment.trim();
     checklist.updatedAt = new Date().toISOString();
@@ -719,11 +731,22 @@ export const mockApi: ChecklistApi = {
       : mimeType.startsWith('video/')
         ? 'video'
         : 'file';
-    const maxPhotos = item ? item.maxPhotos ?? 0 : 0;
-    if (item && kind === 'image' && maxPhotos > 0 && photoCount(item.attachments) >= maxPhotos) {
-      throw new Error(
-        `Este item permite no máximo ${maxPhotos} ${maxPhotos === 1 ? 'foto' : 'fotos'}.`,
-      );
+    if (item) {
+      const evidenceType = normalizeEvidenceType(item.evidenceType);
+      const expectedKind = evidenceAttachmentKind(evidenceType);
+      if (!expectedKind) {
+        throw new Error('Este item é do tipo texto e não aceita anexos.');
+      }
+      if (kind !== expectedKind) {
+        throw new Error(`Este item aceita apenas ${getEvidenceTypeInfo(evidenceType).plural}.`);
+      }
+      const maxCount = item.maxCount ?? 0;
+      const evidenceCount = countEvidenceAttachments(item.attachments, evidenceType);
+      if (maxCount > 0 && evidenceCount >= maxCount) {
+        throw new Error(
+          `Este item permite no máximo ${maxCount} ${evidenceUnit(evidenceType, maxCount)}.`,
+        );
+      }
     }
     const now = new Date().toISOString();
     const dataUrl = `data:${mimeType};base64,${input.dataBase64}`;
@@ -878,9 +901,10 @@ export const mockApi: ChecklistApi = {
         title: item.title,
         description: item.description,
         required: item.required,
-        minPhotos: item.minPhotos ?? 0,
-        maxPhotos: item.maxPhotos ?? 0,
-        photoCount: photoCount(item.attachments),
+        evidenceType: normalizeEvidenceType(item.evidenceType),
+        minCount: item.minCount ?? 0,
+        maxCount: item.maxCount ?? 0,
+        evidenceCount: itemEvidenceCount(item),
         status: item.status,
         reason: item.reason,
         comment: item.comment || '',
@@ -998,14 +1022,15 @@ export const mockApi: ChecklistApi = {
         title: item.title,
         status: item.status,
         required: item.required,
-        minPhotos: item.minPhotos ?? 0,
-        maxPhotos: item.maxPhotos ?? 0,
+        evidenceType: normalizeEvidenceType(item.evidenceType),
+        minCount: item.minCount ?? 0,
+        maxCount: item.maxCount ?? 0,
         reason: item.reason,
         comment: item.comment || '',
         reviewedBy: item.reviewedBy,
         reviewedAt: item.reviewedAt,
         attachmentCount: (item.attachments || []).length,
-        photoCount: photoCount(item.attachments),
+        evidenceCount: itemEvidenceCount(item),
       })),
       mode: 'zip',
       parts: [],
@@ -1066,18 +1091,11 @@ export const mockApi: ChecklistApi = {
     if (!checklist) throw new Error('Checklist não encontrado.');
     const pending = checklist.items.filter((item) => item.status === 'pendente');
     if (pending.length > 0) throw new Error('Avalie todos os itens antes de concluir o checklist.');
-    const missingPhotos = checklist.items.find(
-      (item) =>
-        item.status === 'aprovado' &&
-        (item.minPhotos ?? 0) > 0 &&
-        photoCount(item.attachments) < (item.minPhotos ?? 0),
+    const missingEvidence = checklist.items.find(
+      (item) => item.status === 'aprovado' && evidenceRequirementError(item, 'concluir') !== null,
     );
-    if (missingPhotos) {
-      throw new Error(
-        `O item "${missingPhotos.title}" exige no mínimo ${missingPhotos.minPhotos} ${
-          missingPhotos.minPhotos === 1 ? 'foto' : 'fotos'
-        } para a conclusão do checklist.`,
-      );
+    if (missingEvidence) {
+      throw new Error(evidenceRequirementError(missingEvidence, 'concluir') ?? 'Evidência obrigatória pendente.');
     }
 
     const now = new Date().toISOString();
