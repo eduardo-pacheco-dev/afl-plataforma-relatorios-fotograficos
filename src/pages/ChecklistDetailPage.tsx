@@ -5,6 +5,8 @@ import {
   Button,
   InlineNotification,
   Modal,
+  OverflowMenu,
+  OverflowMenuItem,
   Tag,
   TextArea,
   TextInput,
@@ -17,9 +19,7 @@ import {
   Close,
   Copy,
   Download,
-  Edit,
   Launch,
-  Reset,
   Task,
   TrashCan,
   WarningAlt,
@@ -424,6 +424,64 @@ export function ChecklistDetailPage() {
     }
   };
 
+  const handleExportTxt = () => {
+    const pending = checklist.items.filter((item) => item.status === 'pendente');
+    const rejected = checklist.items.filter((item) => item.status === 'reprovado');
+    const targetItems = checklist.items
+      .filter((item) => item.status === 'pendente' || item.status === 'reprovado')
+      .sort((a, b) => a.order - b.order);
+    const lines: string[] = [
+      `📋 Pendências e reprovações — ${checklist.title} (${formatRevision(checklist.revision)})`,
+      `⏳ Pendentes: ${pending.length}  |  ❌ Reprovados: ${rejected.length}`,
+      '',
+    ];
+
+    if (targetItems.length === 0) {
+      lines.push('✅ Nenhum item pendente ou reprovado.');
+    } else {
+      let currentSection = '';
+      targetItems.forEach((item) => {
+        const section = item.section || 'Geral';
+        if (section !== currentSection) {
+          currentSection = section;
+          lines.push(`📂 ${section}`);
+        }
+        if (item.status === 'reprovado') {
+          lines.push(`❌ ${item.title}`);
+          if (item.reason) lines.push(`   🚫 Motivo: ${item.reason}`);
+        } else {
+          lines.push(`⏳ ${item.title}`);
+        }
+        if (item.comment) {
+          const isText = normalizeEvidenceType(item.evidenceType) === 'text';
+          lines.push(`   ${isText ? '📝' : '💬'} ${item.comment}`);
+        }
+      });
+    }
+
+    const content = `\uFEFF${lines.join('\r\n')}\r\n`;
+    const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const safeTitle =
+      checklist.title
+        .replace(/[\\/:*?"<>|]/g, '-')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, 120) || 'relatorio';
+    link.href = url;
+    link.download = `${safeTitle} - Rev ${checklist.revision} - pendencias.txt`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    notify(
+      'success',
+      'TXT de pendências exportado',
+      `${targetItems.length} ${targetItems.length === 1 ? 'item listado' : 'itens listados'}.`,
+    );
+  };
+
   const copyExportLink = async () => {
     if (!exportResult) return;
     const pageUrl =
@@ -470,46 +528,59 @@ export function ChecklistDetailPage() {
           {checklist.notes && <p className="detail-notes">{checklist.notes}</p>}
         </div>
         <div className="detail-actions">
-          <Button
-            kind="tertiary"
-            renderIcon={Download}
-            onClick={() => void handleExportPdf()}
-            disabled={pdfExporting}
+          <OverflowMenu
+            ariaLabel="Ações do relatório"
+            iconDescription="Ações do relatório"
+            flipped
+            size="md"
+            menuOptionsClass="detail-actions-menu"
           >
-            {pdfExporting ? 'Gerando PDF…' : 'Exportar PDF'}
-          </Button>
-          <Button
-            kind="tertiary"
-            renderIcon={Download}
-            onClick={() => void handleExportXlsx()}
-            disabled={xlsxExporting}
-          >
-            {xlsxExporting ? 'Gerando XLSX…' : 'Exportar XLSX'}
-          </Button>
-          <Button kind="tertiary" renderIcon={Edit} onClick={openEdit}>
-            Editar
-          </Button>
-          {isComplete ? (
-            <Button kind="secondary" renderIcon={Reset} onClick={() => setReopenOpen(true)}>
-              Reabrir relatório
-            </Button>
-          ) : (
-            <Button
-              kind="primary"
-              renderIcon={Checkmark}
-              disabled={summary.pending > 0 || summary.total === 0 || approvedMissingEvidence.length > 0}
-              onClick={() => setCompleteOpen(true)}
-            >
-              Finalizar relatório
-            </Button>
-          )}
-          <Button
-            kind="ghost"
-            hasIconOnly
-            renderIcon={TrashCan}
-            iconDescription="Excluir relatório"
-            onClick={() => setDeleteOpen(true)}
-          />
+            <OverflowMenuItem
+              itemText={pdfExporting ? 'Gerando PDF…' : 'Exportar PDF'}
+              disabled={pdfExporting}
+              onClick={() => void handleExportPdf()}
+            />
+            <OverflowMenuItem
+              itemText={xlsxExporting ? 'Gerando XLSX…' : 'Exportar XLSX'}
+              disabled={xlsxExporting}
+              onClick={() => void handleExportXlsx()}
+            />
+            <OverflowMenuItem
+              itemText="Exportar TXT (pendências e reprovações)"
+              onClick={handleExportTxt}
+            />
+            <OverflowMenuItem
+              itemText={editOpen ? 'Fechar edição' : 'Editar'}
+              disabled={editSaving}
+              onClick={() => {
+                if (editOpen) {
+                  if (!editSaving) setEditOpen(false);
+                } else {
+                  openEdit();
+                }
+              }}
+            />
+            {isComplete ? (
+              <OverflowMenuItem
+                itemText="Reabrir relatório"
+                onClick={() => setReopenOpen(true)}
+              />
+            ) : (
+              <OverflowMenuItem
+                itemText="Finalizar relatório"
+                disabled={
+                  summary.pending > 0 || summary.total === 0 || approvedMissingEvidence.length > 0
+                }
+                onClick={() => setCompleteOpen(true)}
+              />
+            )}
+            <OverflowMenuItem
+              itemText="Excluir relatório"
+              hasDivider
+              isDelete
+              onClick={() => setDeleteOpen(true)}
+            />
+          </OverflowMenu>
         </div>
       </header>
 
