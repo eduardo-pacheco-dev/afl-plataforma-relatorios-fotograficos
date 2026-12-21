@@ -758,14 +758,26 @@ function rowToHistory(row) {
   };
 }
 
-var EVIDENCE_TYPES = ['photo', 'video', 'document', 'text'];
+var EVIDENCE_TYPES = ['photo', 'video', 'document', 'text', 'yesno'];
 
 var EVIDENCE_INFO = {
   photo: { label: 'Foto', singular: 'foto', plural: 'fotos', kind: 'image' },
   video: { label: 'Vídeo', singular: 'vídeo', plural: 'vídeos', kind: 'video' },
   document: { label: 'Documento', singular: 'documento', plural: 'documentos', kind: 'file' },
   text: { label: 'Texto', singular: 'caractere', plural: 'caracteres', kind: null },
+  yesno: { label: 'Sim ou Não', singular: 'resposta', plural: 'respostas', kind: null },
 };
+
+function normalizeYesNoAnswer(value) {
+  var normalized = trimText(value).toLowerCase();
+  if (normalized === 'sim' || normalized === 's' || normalized === 'yes' || normalized === 'true') {
+    return 'sim';
+  }
+  if (normalized === 'nao' || normalized === 'não' || normalized === 'n' || normalized === 'no' || normalized === 'false') {
+    return 'nao';
+  }
+  return '';
+}
 
 function normalizeEvidenceType(value) {
   var type = toText(value);
@@ -798,6 +810,7 @@ function countEvidenceAttachments(attachments, type) {
 function itemEvidenceCount(item) {
   var type = normalizeEvidenceType(item.evidenceType);
   if (type === 'text') return trimText(item.comment).length;
+  if (type === 'yesno') return normalizeYesNoAnswer(item.comment) ? 1 : 0;
   return countEvidenceAttachments(item.attachments, type);
 }
 
@@ -814,6 +827,9 @@ function evidenceRequirementError(item, action) {
   var suffix = action === 'aprovar' ? 'para ser aprovado.' : 'para a conclusão do checklist.';
   var prefix = action === 'aprovar' ? 'Este item' : 'O item "' + toText(item.title) + '"';
 
+  if (type === 'yesno' && count === 0) {
+    return prefix + ' exige uma resposta Sim ou Não ' + suffix;
+  }
   if (min > 0 && count < min) {
     return prefix + ' exige no mínimo ' + min + ' ' + (min === 1 ? info.singular : info.plural) + ' ' + suffix;
   }
@@ -1224,6 +1240,12 @@ function updateItemComment(payload) {
       return entry.id === itemId;
     })[0];
     if (!item) throw new Error('Item não encontrado.');
+    if (normalizeEvidenceType(item.evidenceType) === 'yesno') {
+      if (trimText(comment) && !normalizeYesNoAnswer(comment)) {
+        throw new Error('Resposta inválida. Use Sim ou Não.');
+      }
+      comment = normalizeYesNoAnswer(comment);
+    }
     if (
       normalizeEvidenceType(item.evidenceType) === 'text' &&
       toNumber(item.maxCount, 0) > 0 &&
@@ -1290,7 +1312,7 @@ function uploadAttachment(payload) {
     var itemEvidenceType = normalizeEvidenceType(item.evidenceType);
     var expectedKind = evidenceInfo(itemEvidenceType).kind;
     if (!expectedKind) {
-      throw new Error('Este item é do tipo texto e não aceita anexos.');
+      throw new Error('Este item não aceita anexos.');
     }
     if (kind !== expectedKind) {
       throw new Error('Este item aceita apenas ' + evidenceInfo(itemEvidenceType).plural + '.');
@@ -1346,7 +1368,7 @@ function uploadAttachment(payload) {
           var freshType = normalizeEvidenceType(freshItem.evidenceType);
           var freshExpectedKind = evidenceInfo(freshType).kind;
           if (!freshExpectedKind) {
-            throw new Error('Este item é do tipo texto e não aceita anexos.');
+            throw new Error('Este item não aceita anexos.');
           }
           if (kind !== freshExpectedKind) {
             throw new Error('Este item aceita apenas ' + evidenceInfo(freshType).plural + '.');

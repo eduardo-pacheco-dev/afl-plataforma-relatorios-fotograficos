@@ -39,6 +39,8 @@ import {
   evidenceRequirementError,
   getEvidenceTypeInfo,
   normalizeEvidenceType,
+  normalizeYesNoAnswer,
+  yesNoAnswerLabel,
 } from '../lib/evidence';
 
 function groupBySection(items: ChecklistItem[]): { section: string; items: ChecklistItem[] }[] {
@@ -142,6 +144,25 @@ export function ChecklistDetailPage() {
       const message = caught instanceof Error ? caught.message : 'Não foi possível aprovar o item.';
       setActionError(message);
       notify('error', 'Falha ao aprovar', message);
+    } finally {
+      setBusyItemId(null);
+    }
+  };
+
+  const saveYesNo = async (item: ChecklistItem, answer: 'sim' | 'nao') => {
+    setBusyItemId(item.id);
+    setActionError(null);
+    try {
+      await updateItemComment({ checklistId: checklist.id, itemId: item.id, comment: answer });
+      notify(
+        'success',
+        answer === 'sim' ? 'Resposta Sim registrada' : 'Resposta Não registrada',
+        item.title,
+      );
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Não foi possível registrar a resposta.';
+      setActionError(message);
+      notify('error', 'Falha ao registrar resposta', message);
     } finally {
       setBusyItemId(null);
     }
@@ -601,6 +622,8 @@ export function ChecklistDetailPage() {
                   );
                   const evidenceError = evidenceRequirementError(item, 'aprovar');
                   const isTextEvidence = evidenceType === 'text';
+                  const isYesNoEvidence = evidenceType === 'yesno';
+                  const yesNoAnswer = normalizeYesNoAnswer(item.comment);
                   return (
                     <article className={`review-item review-item--${item.status}`} key={item.id}>
                       <div className="review-item-body">
@@ -640,14 +663,29 @@ export function ChecklistDetailPage() {
                           </div>
                         )}
 
-                        {item.comment && (
-                          <div className="comment-box">
-                            <div className="comment-box-title">
-                              <Chat size={16} />
-                              {isTextEvidence ? 'Evidência textual' : 'Comentário'}
-                            </div>
-                            <p>{item.comment}</p>
+                        {isYesNoEvidence ? (
+                          <div className="yesno-evidence">
+                            <span className="yesno-evidence-label">Resposta:</span>
+                            {yesNoAnswer ? (
+                              <Tag type={yesNoAnswer === 'sim' ? 'green' : 'red'} size="sm">
+                                {yesNoAnswerLabel(item.comment)}
+                              </Tag>
+                            ) : (
+                              <Tag type="gray" size="sm">
+                                Sem resposta
+                              </Tag>
+                            )}
                           </div>
+                        ) : (
+                          item.comment && (
+                            <div className="comment-box">
+                              <div className="comment-box-title">
+                                <Chat size={16} />
+                                {isTextEvidence ? 'Evidência textual' : 'Comentário'}
+                              </div>
+                              <p>{item.comment}</p>
+                            </div>
+                          )
                         )}
 
                         {isTextEvidence ? (
@@ -656,7 +694,7 @@ export function ChecklistDetailPage() {
                             {limitText ? ` ${limitText}.` : ''} Use o botão{' '}
                             {item.comment ? '“Editar texto”' : '“Adicionar texto”'} abaixo.
                           </p>
-                        ) : (
+                        ) : isYesNoEvidence ? null : (
                           <ChecklistAttachments
                             checklistId={checklist.id}
                             itemId={item.id}
@@ -671,6 +709,28 @@ export function ChecklistDetailPage() {
 
                       {!isComplete && (
                         <div className="review-item-actions">
+                          {isYesNoEvidence && (
+                            <>
+                              <Button
+                                kind={yesNoAnswer === 'sim' ? 'primary' : 'tertiary'}
+                                size="sm"
+                                renderIcon={Checkmark}
+                                disabled={busy}
+                                onClick={() => void saveYesNo(item, 'sim')}
+                              >
+                                Sim
+                              </Button>
+                              <Button
+                                kind={yesNoAnswer === 'nao' ? 'danger' : 'tertiary'}
+                                size="sm"
+                                renderIcon={Close}
+                                disabled={busy}
+                                onClick={() => void saveYesNo(item, 'nao')}
+                              >
+                                Não
+                              </Button>
+                            </>
+                          )}
                           <Button
                             kind={item.status === 'aprovado' ? 'primary' : 'tertiary'}
                             size="sm"
@@ -690,25 +750,27 @@ export function ChecklistDetailPage() {
                           >
                             {item.status === 'reprovado' ? 'Editar motivo' : 'Reprovar'}
                           </Button>
-                          <Button
-                            kind="ghost"
-                            size="sm"
-                            renderIcon={Chat}
-                            disabled={busy}
-                            onClick={() => openComment(item)}
-                          >
-                            {isTextEvidence
-                              ? item.comment
-                                ? 'Editar texto'
-                                : 'Adicionar texto'
-                              : item.comment
-                                ? 'Editar comentário'
-                                : 'Comentar'}
-                          </Button>
+                          {!isYesNoEvidence && (
+                            <Button
+                              kind="ghost"
+                              size="sm"
+                              renderIcon={Chat}
+                              disabled={busy}
+                              onClick={() => openComment(item)}
+                            >
+                              {isTextEvidence
+                                ? item.comment
+                                  ? 'Editar texto'
+                                  : 'Adicionar texto'
+                                : item.comment
+                                  ? 'Editar comentário'
+                                  : 'Comentar'}
+                            </Button>
+                          )}
                         </div>
                       )}
 
-                      {isComplete && (
+                      {isComplete && !isYesNoEvidence && (
                         <div className="review-item-actions">
                           <Button
                             kind="ghost"

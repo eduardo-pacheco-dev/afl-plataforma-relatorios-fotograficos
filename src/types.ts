@@ -1,6 +1,6 @@
 export type ReviewStatus = 'pendente' | 'aprovado' | 'reprovado';
 export type ChecklistStatus = 'em_andamento' | 'concluido';
-export type EvidenceType = 'photo' | 'video' | 'document' | 'text';
+export type EvidenceType = 'photo' | 'video' | 'document' | 'text' | 'yesno';
 
 export interface TemplateItem {
   id: string;

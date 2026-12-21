@@ -42,6 +42,14 @@ export const EVIDENCE_TYPES: EvidenceTypeInfo[] = [
     attachmentKind: null,
     description: 'Evidência escrita no campo de texto do item.',
   },
+  {
+    value: 'yesno',
+    label: 'Sim ou Não',
+    singular: 'resposta',
+    plural: 'respostas',
+    attachmentKind: null,
+    description: 'Resposta Sim ou Não registrada no item.',
+  },
 ];
 
 const EVIDENCE_TYPE_MAP = new Map(EVIDENCE_TYPES.map((info) => [info.value, info]));
@@ -74,11 +82,30 @@ export function countEvidenceAttachments(
   return (attachments || []).filter((attachment) => attachment.kind === kind).length;
 }
 
+export function normalizeYesNoAnswer(value: string | undefined): '' | 'sim' | 'nao' {
+  const normalized = (value || '').trim().toLowerCase();
+  if (normalized === 'sim' || normalized === 's' || normalized === 'yes' || normalized === 'true') {
+    return 'sim';
+  }
+  if (normalized === 'nao' || normalized === 'não' || normalized === 'n' || normalized === 'no' || normalized === 'false') {
+    return 'nao';
+  }
+  return '';
+}
+
+export function yesNoAnswerLabel(value: string | undefined): string {
+  const answer = normalizeYesNoAnswer(value);
+  if (answer === 'sim') return 'Sim';
+  if (answer === 'nao') return 'Não';
+  return 'Sem resposta';
+}
+
 export function itemEvidenceCount(
   item: Pick<ChecklistItem, 'evidenceType' | 'attachments' | 'comment'>,
 ): number {
   const type = normalizeEvidenceType(item.evidenceType);
   if (type === 'text') return (item.comment || '').trim().length;
+  if (type === 'yesno') return normalizeYesNoAnswer(item.comment) ? 1 : 0;
   return countEvidenceAttachments(item.attachments, type);
 }
 
@@ -102,6 +129,9 @@ export function evidenceRequirementError(
   const suffix = action === 'aprovar' ? 'para ser aprovado.' : 'para a conclusão do checklist.';
   const prefix = action === 'aprovar' ? 'Este item' : `O item "${item.title}"`;
 
+  if (type === 'yesno' && count === 0) {
+    return `${prefix} exige uma resposta Sim ou Não ${suffix}`;
+  }
   if (min > 0 && count < min) {
     return `${prefix} exige no mínimo ${min} ${min === 1 ? info.singular : info.plural} ${suffix}`;
   }
@@ -114,6 +144,7 @@ export function evidenceRequirementError(
 export function templateItemEvidenceError(
   item: Pick<TemplateItem, 'evidenceType' | 'minCount' | 'maxCount' | 'title'>,
 ): string | null {
+  if (normalizeEvidenceType(item.evidenceType) === 'yesno') return null;
   if (item.maxCount > 0 && item.minCount > item.maxCount) {
     return `No item "${item.title}", a quantidade mínima não pode ser maior que a máxima.`;
   }

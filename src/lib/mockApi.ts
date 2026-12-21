@@ -25,6 +25,7 @@ import {
   getEvidenceTypeInfo,
   itemEvidenceCount,
   normalizeEvidenceType,
+  normalizeYesNoAnswer,
 } from './evidence';
 
 const STORAGE_KEY = 'afl-docs-checklist:demo:v4';
@@ -684,15 +685,22 @@ export const mockApi: ChecklistApi = {
     const item = checklist.items.find((entry) => entry.id === input.itemId);
     if (!item) throw new Error('Item não encontrado.');
 
+    let nextComment = input.comment.trim();
+    if (normalizeEvidenceType(item.evidenceType) === 'yesno') {
+      if (nextComment && !normalizeYesNoAnswer(nextComment)) {
+        throw new Error('Resposta inválida. Use Sim ou Não.');
+      }
+      nextComment = normalizeYesNoAnswer(nextComment);
+    }
     if (
       normalizeEvidenceType(item.evidenceType) === 'text' &&
       (item.maxCount ?? 0) > 0 &&
-      input.comment.trim().length > (item.maxCount ?? 0)
+      nextComment.length > (item.maxCount ?? 0)
     ) {
       throw new Error(`Este item permite no máximo ${item.maxCount} caracteres.`);
     }
 
-    item.comment = input.comment.trim();
+    item.comment = nextComment;
     checklist.updatedAt = new Date().toISOString();
     history(data, {
       actor: input.actor || DEFAULT_ACTOR,
@@ -735,7 +743,7 @@ export const mockApi: ChecklistApi = {
       const evidenceType = normalizeEvidenceType(item.evidenceType);
       const expectedKind = evidenceAttachmentKind(evidenceType);
       if (!expectedKind) {
-        throw new Error('Este item é do tipo texto e não aceita anexos.');
+        throw new Error('Este item não aceita anexos.');
       }
       if (kind !== expectedKind) {
         throw new Error(`Este item aceita apenas ${getEvidenceTypeInfo(evidenceType).plural}.`);

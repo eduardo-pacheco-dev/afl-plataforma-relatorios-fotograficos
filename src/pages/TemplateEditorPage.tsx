@@ -13,7 +13,15 @@ import {
   TextInput,
   Tile,
 } from '@carbon/react';
-import { Add, ArrowLeft, ChevronDown, ChevronUp, Save, TrashCan, View } from '@carbon/icons-react';
+import {
+  Add,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Save,
+  TrashCan,
+  View,
+} from '@carbon/icons-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useData } from '../context/DataContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -95,6 +103,27 @@ export function TemplateEditorPage() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+  const [collapsedKeys, setCollapsedKeys] = useState<Set<string>>(
+    () => new Set(items.map((item) => item.key)),
+  );
+
+  const toggleItemCollapsed = (key: string) => {
+    setCollapsedKeys((current) => {
+      const next = new Set(current);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const toggleAllItems = () => {
+    setCollapsedKeys((current) => {
+      if (items.length > 0 && items.every((item) => current.has(item.key))) return new Set();
+      return new Set(items.map((item) => item.key));
+    });
+  };
+
+  const allCollapsed = items.length > 0 && items.every((item) => collapsedKeys.has(item.key));
 
   const previewSections = useMemo(() => {
     const map = new Map<string, DraftItem[]>();
@@ -302,16 +331,41 @@ export function TemplateEditorPage() {
                   {items.length} {items.length === 1 ? 'item' : 'itens'} · a ordem aqui define a ordem de exibição
                 </p>
               </div>
-              <Button kind="tertiary" size="sm" renderIcon={Add} onClick={addItem}>
-                Adicionar item
-              </Button>
+              <div className="editor-heading-actions">
+                {items.length > 0 && (
+                  <Button kind="ghost" size="sm" onClick={toggleAllItems}>
+                    {allCollapsed ? 'Expandir todos' : 'Recolher todos'}
+                  </Button>
+                )}
+                <Button kind="tertiary" size="sm" renderIcon={Add} onClick={addItem}>
+                  Adicionar item
+                </Button>
+              </div>
             </div>
 
             <div className="editor-items">
-              {items.map((item, index) => (
-                <div className="editor-item" key={item.key}>
+              {items.map((item, index) => {
+                const isCollapsed = collapsedKeys.has(item.key);
+                return (
+                <div
+                  className={`editor-item${isCollapsed ? ' editor-item--collapsed' : ''}`}
+                  key={item.key}
+                >
                   <div className="editor-item-head">
+                    <Button
+                      kind="ghost"
+                      size="sm"
+                      hasIconOnly
+                      renderIcon={isCollapsed ? ChevronRight : ChevronDown}
+                      iconDescription={isCollapsed ? 'Expandir item' : 'Recolher item'}
+                      onClick={() => toggleItemCollapsed(item.key)}
+                    />
                     <span className="editor-item-index">{String(index + 1).padStart(2, '0')}</span>
+                    {isCollapsed && (
+                      <span className="editor-item-collapsed-title">
+                        {item.title.trim() || 'Item sem título'}
+                      </span>
+                    )}
                     <Tag type="outline" size="sm">
                       {item.section.trim() || 'Geral'}
                     </Tag>
@@ -365,6 +419,7 @@ export function TemplateEditorPage() {
                     </div>
                   </div>
 
+                  {!isCollapsed && (
                   <div className="form-grid editor-item-fields">
                     <TextInput
                       id={`section-${item.key}`}
@@ -400,11 +455,15 @@ export function TemplateEditorPage() {
                         id={`evidence-type-${item.key}`}
                         labelText="Tipo de evidência"
                         value={item.evidenceType}
-                        onChange={(event) =>
-                          updateItem(item.key, {
-                            evidenceType: normalizeEvidenceType(event.target.value),
-                          })
-                        }
+                        onChange={(event) => {
+                          const evidenceType = normalizeEvidenceType(event.target.value);
+                          updateItem(
+                            item.key,
+                            evidenceType === 'yesno'
+                              ? { evidenceType, minCount: '0', maxCount: '0' }
+                              : { evidenceType },
+                          );
+                        }}
                       >
                         {EVIDENCE_TYPES.map((info) => (
                           <SelectItem
@@ -415,26 +474,30 @@ export function TemplateEditorPage() {
                         ))}
                       </Select>
                     </div>
-                    <TextInput
-                      id={`min-count-${item.key}`}
-                      labelText={`Mínimo de ${getEvidenceTypeInfo(item.evidenceType).plural} (0 = não exigir)`}
-                      type="number"
-                      min={0}
-                      step={1}
-                      placeholder="0"
-                      value={item.minCount}
-                      onChange={(event) => updateItem(item.key, { minCount: event.target.value })}
-                    />
-                    <TextInput
-                      id={`max-count-${item.key}`}
-                      labelText={`Máximo de ${getEvidenceTypeInfo(item.evidenceType).plural} (0 = sem limite)`}
-                      type="number"
-                      min={0}
-                      step={1}
-                      placeholder="0"
-                      value={item.maxCount}
-                      onChange={(event) => updateItem(item.key, { maxCount: event.target.value })}
-                    />
+                    {item.evidenceType !== 'yesno' && (
+                      <>
+                        <TextInput
+                          id={`min-count-${item.key}`}
+                          labelText={`Mínimo de ${getEvidenceTypeInfo(item.evidenceType).plural} (0 = não exigir)`}
+                          type="number"
+                          min={0}
+                          step={1}
+                          placeholder="0"
+                          value={item.minCount}
+                          onChange={(event) => updateItem(item.key, { minCount: event.target.value })}
+                        />
+                        <TextInput
+                          id={`max-count-${item.key}`}
+                          labelText={`Máximo de ${getEvidenceTypeInfo(item.evidenceType).plural} (0 = sem limite)`}
+                          type="number"
+                          min={0}
+                          step={1}
+                          placeholder="0"
+                          value={item.maxCount}
+                          onChange={(event) => updateItem(item.key, { maxCount: event.target.value })}
+                        />
+                      </>
+                    )}
                     <div className="form-grid-full">
                       <Checkbox
                         id={`required-${item.key}`}
@@ -444,8 +507,10 @@ export function TemplateEditorPage() {
                       />
                     </div>
                   </div>
+                  )}
                 </div>
-              ))}
+                );
+              })}
             </div>
 
             {items.length === 0 && (
@@ -517,14 +582,6 @@ export function TemplateEditorPage() {
                 disabled={saving}
               >
                 Visualizar
-              </Button>
-              <Button
-                kind="secondary"
-                renderIcon={ArrowLeft}
-                onClick={() => navigate('/templates')}
-                disabled={saving}
-              >
-                Voltar
               </Button>
               <Button
                 kind="primary"

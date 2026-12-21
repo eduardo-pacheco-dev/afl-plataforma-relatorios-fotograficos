@@ -6,7 +6,7 @@ Aplicação de checklists com templates reutilizáveis, aprovação/reprovação
 
 ## Funcionalidades
 
-- **Templates de checklist** com nome, categoria, descrição, seções e itens (obrigatórios ou não), com **tipo de evidência** por item — **Foto**, **Vídeo**, **Documento** ou **Texto** — e **quantidade mínima e máxima** (`0` = sem mínimo / sem limite).
+- **Templates de checklist** com nome, categoria, descrição, seções e itens (obrigatórios ou não), com **tipo de evidência** por item — **Foto**, **Vídeo**, **Documento**, **Texto** ou **Sim ou Não** — e **quantidade mínima e máxima** (`0` = sem mínimo / sem limite) para os tipos de anexo/texto.
 - **Checklists gerados a partir de templates**, com cópia independente dos itens, edição de título, responsável e observações.
 - **Identificação operacional** do checklist com **Cliente**, **AFL Code**, **OC** e **Site ID**, exibida na listagem e no detalhe.
 - **Três modos de visualização**: tabela, cartões e quadro Kanban, com preferência salva no navegador.
@@ -14,7 +14,7 @@ Aplicação de checklists com templates reutilizáveis, aprovação/reprovação
 - **Tabela paginada** com 10, 15, 25 ou 50 checklists por página e cabeçalhos ordenáveis.
 - **Exportação ao concluir**: gera um ZIP (ou partes ZIP de até 40 MB para exportações grandes) com todos os anexos, `resumo.csv` e `checklist.json`, salvo no Drive, com uma **página externa de download** e link compartilhável.
 - **Aprovação e reprovação** de cada item; a reprovação exige um motivo e a aprovação exige respeitar a evidência mínima definida no template.
-- **Evidências por tipo**: itens de foto aceitam apenas imagens, de vídeo apenas vídeos, de documento apenas arquivos (não foto/vídeo) e de texto usam o campo de evidência textual (com mínimo/máximo em caracteres). O upload é bloqueado ao atingir o máximo definido.
+- **Evidências por tipo**: itens de foto aceitam apenas imagens, de vídeo apenas vídeos, de documento apenas arquivos (não foto/vídeo), de texto usam o campo de evidência textual (com mínimo/máximo em caracteres) e de **Sim ou Não** exigem a escolha de uma resposta antes da aprovação. O upload é bloqueado ao atingir o máximo definido.
 - **Progresso visual** com contagem de aprovados, reprovados e pendentes.
 - **Conclusão** somente quando todos os itens foram avaliados, com opção de reabrir.
 - **Anexos por item e anexos gerais do checklist**: fotos, vídeos e arquivos armazenados no Google Drive, com upload por seletor ou **drag and drop**, pré-visualização de fotos com navegação, abertura, remoção e barra de progresso.
