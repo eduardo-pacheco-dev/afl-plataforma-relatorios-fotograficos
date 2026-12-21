@@ -5,6 +5,7 @@ import {
   Button,
   Checkbox,
   InlineNotification,
+  Modal,
   Select,
   SelectItem,
   Tag,
@@ -12,7 +13,7 @@ import {
   TextInput,
   Tile,
 } from '@carbon/react';
-import { Add, ArrowLeft, ChevronDown, ChevronUp, Save, TrashCan } from '@carbon/icons-react';
+import { Add, ArrowLeft, ChevronDown, ChevronUp, Save, TrashCan, View } from '@carbon/icons-react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useData } from '../context/DataContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -21,6 +22,7 @@ import { EmptyState } from '../components/EmptyState';
 import { formatDateTime } from '../lib/format';
 import {
   EVIDENCE_TYPES,
+  evidenceLimitText,
   evidenceUnit,
   getEvidenceTypeInfo,
   normalizeEvidenceType,
@@ -92,6 +94,18 @@ export function TemplateEditorPage() {
   );
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
+
+  const previewSections = useMemo(() => {
+    const map = new Map<string, DraftItem[]>();
+    items.forEach((item) => {
+      const section = item.section.trim() || 'Geral';
+      const list = map.get(section) ?? [];
+      list.push(item);
+      map.set(section, list);
+    });
+    return Array.from(map.entries());
+  }, [items]);
 
   const sections = useMemo(() => {
     const map = new Map<string, number>();
@@ -232,16 +246,6 @@ export function TemplateEditorPage() {
         eyebrow={isEditing ? 'Editar template' : 'Novo template'}
         title={name.trim() || (isEditing ? 'Editar template' : 'Novo template')}
         description="Defina as seções e os itens que poderão ser aprovados ou reprovados em cada checklist."
-        actions={
-          <>
-            <Button kind="secondary" onClick={() => navigate('/templates')} disabled={saving}>
-              Cancelar
-            </Button>
-            <Button kind="primary" renderIcon={Save} onClick={() => void handleSave()} disabled={saving}>
-              {saving ? 'Salvando…' : 'Salvar template'}
-            </Button>
-          </>
-        }
       />
 
       {formError && (
@@ -460,14 +464,6 @@ export function TemplateEditorPage() {
             </div>
           </Tile>
 
-          <div className="editor-footer">
-            <Button kind="secondary" renderIcon={ArrowLeft} onClick={() => navigate('/templates')} disabled={saving}>
-              Voltar
-            </Button>
-            <Button kind="primary" renderIcon={Save} onClick={() => void handleSave()} disabled={saving}>
-              {saving ? 'Salvando…' : 'Salvar template'}
-            </Button>
-          </div>
         </div>
 
         <aside className="editor-aside">
@@ -512,9 +508,130 @@ export function TemplateEditorPage() {
             <div className="summary-note">
               Ao editar um template, os checklists existentes permanecem com os itens originais.
             </div>
+
+            <div className="summary-actions">
+              <Button
+                kind="tertiary"
+                renderIcon={View}
+                onClick={() => setPreviewOpen(true)}
+                disabled={saving}
+              >
+                Visualizar
+              </Button>
+              <Button
+                kind="secondary"
+                renderIcon={ArrowLeft}
+                onClick={() => navigate('/templates')}
+                disabled={saving}
+              >
+                Voltar
+              </Button>
+              <Button
+                kind="primary"
+                renderIcon={Save}
+                onClick={() => void handleSave()}
+                disabled={saving}
+              >
+                {saving ? 'Salvando…' : 'Salvar template'}
+              </Button>
+            </div>
           </Tile>
         </aside>
       </div>
+
+      <Modal
+        open={previewOpen}
+        passiveModal
+        modalHeading="Preview do template"
+        modalLabel={category.trim() || 'Template'}
+        onRequestClose={() => setPreviewOpen(false)}
+        size="lg"
+        className="template-preview-modal"
+      >
+        <div className="template-preview">
+          <header className="template-preview-head">
+            <div className="detail-tags">
+              <Tag type="cool-gray">{category.trim() || 'Sem categoria'}</Tag>
+              <Tag type="outline">
+                {items.length} {items.length === 1 ? 'item' : 'itens'}
+              </Tag>
+              {requiredCount > 0 && (
+                <Tag type="red">
+                  {requiredCount} {requiredCount === 1 ? 'obrigatório' : 'obrigatórios'}
+                </Tag>
+              )}
+              <Tag type="outline">
+                {sections.length} {sections.length === 1 ? 'seção' : 'seções'}
+              </Tag>
+            </div>
+            <h2 className="template-preview-title">{name.trim() || 'Template sem nome'}</h2>
+            {description.trim() && <p className="template-preview-description">{description.trim()}</p>}
+          </header>
+
+          {previewSections.length === 0 || items.length === 0 ? (
+            <div className="editor-empty">
+              <p>Nenhum item no template. Adicione itens para visualizar o preview.</p>
+            </div>
+          ) : (
+            <div className="review-sections">
+              {previewSections.map(([section, sectionItems]) => (
+                <section className="review-section" key={section}>
+                  <header className="review-section-head">
+                    <h3>{section}</h3>
+                    <span className="review-section-count">
+                      {sectionItems.length} {sectionItems.length === 1 ? 'item' : 'itens'}
+                    </span>
+                  </header>
+                  <div className="review-item-list">
+                    {sectionItems.map((item) => {
+                      const evidenceInfo = getEvidenceTypeInfo(item.evidenceType);
+                      const limitText = evidenceLimitText(
+                        item.evidenceType,
+                        parseCount(item.minCount) ?? 0,
+                        parseCount(item.maxCount) ?? 0,
+                      );
+                      return (
+                        <article className="review-item review-item--pendente" key={item.key}>
+                          <div className="review-item-body">
+                            <div className="review-item-title-row">
+                              <h3>{item.title.trim() || 'Item sem título'}</h3>
+                              <Tag type="purple" size="sm">
+                                {evidenceInfo.label}
+                              </Tag>
+                              {item.required && (
+                                <Tag type="red" size="sm">
+                                  Obrigatório
+                                </Tag>
+                              )}
+                              {limitText && (
+                                <Tag type="blue" size="sm">
+                                  {limitText}
+                                </Tag>
+                              )}
+                            </div>
+                            {item.description.trim() ? (
+                              <p className="review-item-description">{item.description.trim()}</p>
+                            ) : (
+                              <p className="template-preview-muted">Sem critério/descrição informado.</p>
+                            )}
+                            <p className="template-preview-evidence">
+                              Evidência esperada: {evidenceInfo.label.toLowerCase()} — {evidenceInfo.description}
+                            </p>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+
+          <p className="template-preview-note">
+            Esta é apenas uma visualização do template. Nenhum checklist foi criado.
+          </p>
+        </div>
+      </Modal>
     </div>
   );
 }
