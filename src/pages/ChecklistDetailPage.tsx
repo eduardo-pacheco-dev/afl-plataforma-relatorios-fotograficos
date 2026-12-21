@@ -1,0 +1,900 @@
+import { useState } from 'react';
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  Button,
+  InlineNotification,
+  Modal,
+  Tag,
+  TextArea,
+  TextInput,
+  Tile,
+} from '@carbon/react';
+import {
+  ArrowLeft,
+  Chat,
+  Checkmark,
+  Close,
+  Copy,
+  Download,
+  Edit,
+  Launch,
+  Reset,
+  Task,
+  TrashCan,
+  WarningAlt,
+} from '@carbon/icons-react';
+import { useNavigate, useParams } from 'react-router-dom';
+import type { ChecklistExport, ChecklistItem } from '../types';
+import { useData } from '../context/DataContext';
+import { useNotifications } from '../context/NotificationContext';
+import { ConfirmModal } from '../components/ConfirmModal';
+import { EmptyState } from '../components/EmptyState';
+import { ChecklistStatusTag, ReviewStatusTag } from '../components/StatusTag';
+import { ReviewBar } from '../components/ReviewBar';
+import { ChecklistAttachments } from '../components/checklists/ChecklistAttachments';
+import { formatDateTime, formatFileSize } from '../lib/format';
+
+function countItemPhotos(item: ChecklistItem): number {
+  return (item.attachments || []).filter((attachment) => attachment.kind === 'image').length;
+}
+
+function belowMinPhotos(item: ChecklistItem): boolean {
+  return (item.minPhotos ?? 0) > 0 && countItemPhotos(item) < (item.minPhotos ?? 0);
+}
+
+function groupBySection(items: ChecklistItem[]): { section: string; items: ChecklistItem[] }[] {
+  const sorted = [...items].sort((a, b) => a.order - b.order);
+  const groups: { section: string; items: ChecklistItem[] }[] = [];
+  sorted.forEach((item) => {
+    const section = item.section || 'Geral';
+    const group = groups.find((entry) => entry.section === section);
+    if (group) group.items.push(item);
+    else groups.push({ section, items: [item] });
+  });
+  return groups;
+}
+
+export function ChecklistDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const navigate = useNavigate();
+  const {
+    getChecklist,
+    updateChecklist,
+    reviewItem,
+    updateItemComment,
+    completeChecklist,
+    reopenChecklist,
+    deleteChecklist,
+    exportChecklist,
+  } = useData();
+  const { notify } = useNotifications();
+  const checklist = id ? getChecklist(id) : undefined;
+
+  const [rejectTarget, setRejectTarget] = useState<ChecklistItem | null>(null);
+  const [reason, setReason] = useState('');
+  const [commentTarget, setCommentTarget] = useState<ChecklistItem | null>(null);
+  const [comment, setComment] = useState('');
+  const [commenting, setCommenting] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
+  const [busyItemId, setBusyItemId] = useState<string | null>(null);
+  const [completeOpen, setCompleteOpen] = useState(false);
+  const [completing, setCompleting] = useState(false);
+  const [reopenOpen, setReopenOpen] = useState(false);
+  const [reopening, setReopening] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editTitle, setEditTitle] = useState('');
+  const [editClient, setEditClient] = useState('');
+  const [editAflCode, setEditAflCode] = useState('');
+  const [editOc, setEditOc] = useState('');
+  const [editSiteId, setEditSiteId] = useState('');
+  const [editAssignee, setEditAssignee] = useState('');
+  const [editNotes, setEditNotes] = useState('');
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [exportResult, setExportResult] = useState<ChecklistExport | null>(null);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const summary = (() => {
+    const items = checklist?.items ?? [];
+    const approved = items.filter((item) => item.status === 'aprovado').length;
+    const rejected = items.filter((item) => item.status === 'reprovado').length;
+    const pending = items.filter((item) => item.status === 'pendente').length;
+    const reviewed = approved + rejected;
+    const percent = items.length ? Math.round((reviewed / items.length) * 100) : 0;
+    return { approved, rejected, pending, reviewed, total: items.length, percent };
+  })();
+
+  const sections = groupBySection(checklist?.items ?? []);
+  const approvedMissingPhotos = (checklist?.items ?? []).filter(
+    (item) => item.status === 'aprovado' && belowMinPhotos(item),
+  );
+
+  if (!checklist) {
+    return (
+      <div className="page">
+        <Breadcrumb className="page-breadcrumb" noTrailingSlash>
+          <BreadcrumbItem href="#/">Checklists</BreadcrumbItem>
+          <BreadcrumbItem isCurrentPage>Não encontrado</BreadcrumbItem>
+        </Breadcrumb>
+        <EmptyState
+          icon={Task}
+          title="Checklist não encontrado"
+          description="Ele pode ter sido excluído ou o link está incorreto."
+          actionLabel="Voltar para checklists"
+          onAction={() => navigate('/')}
+        />
+      </div>
+    );
+  }
+
+  const isComplete = checklist.status === 'concluido';
+
+  const approve = async (item: ChecklistItem) => {
+    setBusyItemId(item.id);
+    setActionError(null);
+    try {
+      await reviewItem({ checklistId: checklist.id, itemId: item.id, status: 'aprovado' });
+      notify('success', 'Item aprovado', item.title);
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Não foi possível aprovar o item.';
+      setActionError(message);
+      notify('error', 'Falha ao aprovar', message);
+    } finally {
+      setBusyItemId(null);
+    }
+  };
+
+  const openReject = (item: ChecklistItem) => {
+    setRejectTarget(item);
+    setReason(item.reason || '');
+  };
+
+  const openComment = (item: ChecklistItem) => {
+    setCommentTarget(item);
+    setComment(item.comment || '');
+    setActionError(null);
+  };
+
+  const saveComment = async () => {
+    if (!commentTarget) return;
+    setCommenting(true);
+    setActionError(null);
+    try {
+      await updateItemComment({
+        checklistId: checklist.id,
+        itemId: commentTarget.id,
+        comment,
+      });
+      notify(
+        'success',
+        comment.trim() ? 'Comentário salvo' : 'Comentário removido',
+        commentTarget.title,
+      );
+      setCommentTarget(null);
+      setComment('');
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Não foi possível salvar o comentário.';
+      setActionError(message);
+      notify('error', 'Falha ao salvar comentário', message);
+    } finally {
+      setCommenting(false);
+    }
+  };
+
+  const openEdit = () => {
+    setEditTitle(checklist.title);
+    setEditClient(checklist.client);
+    setEditAflCode(checklist.aflCode);
+    setEditOc(checklist.oc);
+    setEditSiteId(checklist.siteId);
+    setEditAssignee(checklist.assignee);
+    setEditNotes(checklist.notes);
+    setEditError(null);
+    setEditOpen(true);
+  };
+
+  const saveEdit = async () => {
+    if (!editTitle.trim()) return;
+    setEditSaving(true);
+    setEditError(null);
+    try {
+      await updateChecklist({
+        id: checklist.id,
+        title: editTitle,
+        client: editClient,
+        aflCode: editAflCode,
+        oc: editOc,
+        siteId: editSiteId,
+        assignee: editAssignee,
+        notes: editNotes,
+      });
+      notify('success', 'Checklist atualizado', 'As alterações foram registradas no histórico.');
+      setEditOpen(false);
+    } catch (caught) {
+      setEditError(caught instanceof Error ? caught.message : 'Não foi possível atualizar o checklist.');
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const submitReject = async () => {
+    if (!rejectTarget) return;
+    if (!reason.trim()) return;
+    setReviewing(true);
+    setActionError(null);
+    try {
+      await reviewItem({
+        checklistId: checklist.id,
+        itemId: rejectTarget.id,
+        status: 'reprovado',
+        reason,
+      });
+      notify('success', 'Item reprovado', 'O motivo foi registrado no histórico.');
+      setRejectTarget(null);
+      setReason('');
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Não foi possível reprovar o item.';
+      setActionError(message);
+      notify('error', 'Falha ao reprovar', message);
+    } finally {
+      setReviewing(false);
+    }
+  };
+
+  const finish = async () => {
+    setCompleting(true);
+    setActionError(null);
+    try {
+      await completeChecklist(checklist.id);
+      notify('success', 'Checklist concluído', 'O resultado final foi registrado no histórico.');
+      setCompleteOpen(false);
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Não foi possível concluir o checklist.';
+      setActionError(message);
+      notify('error', 'Falha ao concluir', message);
+    } finally {
+      setCompleting(false);
+    }
+  };
+
+  const reopen = async () => {
+    setReopening(true);
+    setActionError(null);
+    try {
+      await reopenChecklist(checklist.id);
+      setExportResult(null);
+      setExportError(null);
+      notify('info', 'Checklist reaberto', 'Os itens voltaram a poder ser avaliados.');
+      setReopenOpen(false);
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Não foi possível reabrir o checklist.';
+      setActionError(message);
+      notify('error', 'Falha ao reabrir', message);
+    } finally {
+      setReopening(false);
+    }
+  };
+
+  const remove = async () => {
+    setDeleting(true);
+    try {
+      await deleteChecklist(checklist.id);
+      notify('success', 'Checklist excluído', 'O histórico de ações foi preservado.');
+      navigate('/');
+    } catch (caught) {
+      notify('error', 'Falha ao excluir', caught instanceof Error ? caught.message : 'Tente novamente.');
+      setDeleting(false);
+    }
+  };
+
+  const handleExport = async () => {
+    setExporting(true);
+    setExportError(null);
+    try {
+      const result = await exportChecklist(checklist.id);
+      setExportResult(result);
+      notify(
+        'success',
+        'Exportação gerada',
+        result.mode === 'parts'
+          ? `${result.parts.length} partes ZIP estão disponíveis na página externa.`
+          : 'O link externo para download está disponível.',
+      );
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Não foi possível exportar o checklist.';
+      setExportError(message);
+      notify('error', 'Falha ao exportar', message);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const copyExportLink = async () => {
+    if (!exportResult) return;
+    const pageUrl =
+      exportResult.pageUrl ||
+      `${window.location.href.split('#')[0]}#/export/${exportResult.token}`;
+    try {
+      await navigator.clipboard.writeText(pageUrl);
+      notify('success', 'Link copiado', 'Cole o link para compartilhar a página de download.');
+    } catch {
+      notify('error', 'Não foi possível copiar', 'Abra o link e copie manualmente.');
+    }
+  };
+
+  const exportPageUrl = exportResult
+    ? exportResult.pageUrl ||
+      `${window.location.href.split('#')[0]}#/export/${exportResult.token}`
+    : '';
+
+  return (
+    <div className="page">
+      <Breadcrumb className="page-breadcrumb" noTrailingSlash>
+        <BreadcrumbItem href="#/">Checklists</BreadcrumbItem>
+        <BreadcrumbItem isCurrentPage>{checklist.title}</BreadcrumbItem>
+      </Breadcrumb>
+
+      <header className="detail-header">
+        <div className="detail-header-text">
+          <div className="detail-tags">
+            <ChecklistStatusTag status={checklist.status} />
+            <Tag type="cool-gray">{checklist.templateName}</Tag>
+            {summary.rejected > 0 && (
+              <Tag type="red">
+                {summary.rejected} {summary.rejected === 1 ? 'reprovação' : 'reprovações'}
+              </Tag>
+            )}
+          </div>
+          <h1 className="detail-title">{checklist.title}</h1>
+          {checklist.notes && <p className="detail-notes">{checklist.notes}</p>}
+        </div>
+        <div className="detail-actions">
+          <Button kind="tertiary" renderIcon={Edit} onClick={openEdit}>
+            Editar
+          </Button>
+          {isComplete ? (
+            <Button kind="secondary" renderIcon={Reset} onClick={() => setReopenOpen(true)}>
+              Reabrir checklist
+            </Button>
+          ) : (
+            <Button
+              kind="primary"
+              renderIcon={Checkmark}
+              disabled={summary.pending > 0 || summary.total === 0 || approvedMissingPhotos.length > 0}
+              onClick={() => setCompleteOpen(true)}
+            >
+              Finalizar checklist
+            </Button>
+          )}
+          <Button
+            kind="ghost"
+            hasIconOnly
+            renderIcon={TrashCan}
+            iconDescription="Excluir checklist"
+            onClick={() => setDeleteOpen(true)}
+          />
+        </div>
+      </header>
+
+      {!isComplete && summary.pending > 0 && (
+        <p className="detail-action-hint">
+          {summary.pending} {summary.pending === 1 ? 'item pendente' : 'itens pendentes'} — avalie todos os itens
+          para habilitar a conclusão.
+        </p>
+      )}
+      {!isComplete && approvedMissingPhotos.length > 0 && (
+        <p className="detail-action-hint">
+          {approvedMissingPhotos.length}{' '}
+          {approvedMissingPhotos.length === 1
+            ? 'item aprovado está abaixo do mínimo de fotos'
+            : 'itens aprovados estão abaixo do mínimo de fotos'}{' '}
+          — anexe as fotos necessárias para habilitar a conclusão.
+        </p>
+      )}
+
+      {actionError && (
+        <InlineNotification
+          kind="error"
+          title="Ação não concluída"
+          subtitle={actionError}
+          lowContrast
+          onCloseButtonClick={() => setActionError(null)}
+          className="page-notification"
+        />
+      )}
+
+      <Tile className="progress-panel">
+        <div className="progress-copy">
+          <p className="progress-label">Progresso da avaliação</p>
+          <p className="progress-value">{summary.percent}%</p>
+          <p className="progress-detail">
+            {summary.reviewed} de {summary.total} itens avaliados
+          </p>
+        </div>
+        <div className="progress-visual">
+          <ReviewBar items={checklist.items} showLegend />
+          {isComplete && checklist.completedAt && (
+            <p className="progress-completed">
+              <Checkmark size={16} /> Concluído em {formatDateTime(checklist.completedAt)}
+            </p>
+          )}
+        </div>
+      </Tile>
+
+      <dl className="detail-meta">
+        <div>
+          <dt>Cliente</dt>
+          <dd>{checklist.client || 'Não informado'}</dd>
+        </div>
+        <div>
+          <dt>AFL Code</dt>
+          <dd>{checklist.aflCode || 'Não informado'}</dd>
+        </div>
+        <div>
+          <dt>OC</dt>
+          <dd>{checklist.oc || 'Não informado'}</dd>
+        </div>
+        <div>
+          <dt>Site ID</dt>
+          <dd>{checklist.siteId || 'Não informado'}</dd>
+        </div>
+        <div>
+          <dt>Responsável</dt>
+          <dd>{checklist.assignee || 'Não informado'}</dd>
+        </div>
+        <div>
+          <dt>Template de origem</dt>
+          <dd>{checklist.templateName}</dd>
+        </div>
+        <div>
+          <dt>Criado em</dt>
+          <dd>{formatDateTime(checklist.createdAt)}</dd>
+        </div>
+        <div>
+          <dt>Última atualização</dt>
+          <dd>{formatDateTime(checklist.updatedAt)}</dd>
+        </div>
+        <div>
+          <dt>Conclusão</dt>
+          <dd>{checklist.completedAt ? formatDateTime(checklist.completedAt) : 'Ainda não concluído'}</dd>
+        </div>
+        <div>
+          <dt>Itens obrigatórios</dt>
+          <dd>{checklist.items.filter((item) => item.required).length}</dd>
+        </div>
+      </dl>
+
+      <Tile className="checklist-attachments-panel">
+        <div className="checklist-attachments-heading">
+          <h2>Anexos do checklist</h2>
+          <p>Fotos, vídeos ou arquivos gerais deste checklist, fora dos itens individuais.</p>
+        </div>
+        <ChecklistAttachments
+          checklistId={checklist.id}
+          itemId=""
+          itemTitle="Anexos do checklist"
+          attachments={checklist.attachments || []}
+        />
+      </Tile>
+
+      {isComplete && (
+        <Tile className="export-panel">
+          <div className="export-panel-head">
+            <div className="export-panel-copy">
+              <h2>Exportar checklist</h2>
+              <p>
+                Gera um ZIP — ou partes ZIP de até 40 MB em exportações grandes — com todos os
+                anexos, o resumo dos itens e os dados do checklist. O link externo pode ser
+                compartilhado.
+              </p>
+            </div>
+            <Button
+              kind="tertiary"
+              renderIcon={Download}
+              disabled={exporting}
+              onClick={() => void handleExport()}
+            >
+              {exporting ? 'Gerando…' : exportResult ? 'Gerar novo' : 'Gerar exportação'}
+            </Button>
+          </div>
+
+          {exportError && (
+            <InlineNotification
+              kind="error"
+              title="Não foi possível exportar"
+              subtitle={exportError}
+              lowContrast
+              onCloseButtonClick={() => setExportError(null)}
+              className="export-error"
+            />
+          )}
+
+          {exportResult && (
+            <div className="export-result">
+              <div className="export-result-info">
+                <strong>{exportResult.fileName}</strong>
+                <span>
+                  {formatFileSize(exportResult.size)} · {exportResult.attachmentCount}{' '}
+                  {exportResult.attachmentCount === 1 ? 'anexo' : 'anexos'}
+                  {exportResult.mode === 'parts' && ` · ${exportResult.parts.length} partes`} ·{' '}
+                  {formatDateTime(exportResult.createdAt)}
+                </span>
+                {exportResult.mode === 'parts' && (
+                  <span>
+                    Exportação grande: baixe as partes pela página externa.
+                  </span>
+                )}
+              </div>
+              <div className="export-result-actions">
+                <Button
+                  kind="primary"
+                  size="sm"
+                  renderIcon={Launch}
+                  href={exportPageUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Abrir página externa
+                </Button>
+                {exportResult.mode === 'zip' && (
+                  <Button
+                    kind="tertiary"
+                    size="sm"
+                    renderIcon={Download}
+                    href={exportResult.downloadUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Baixar ZIP
+                  </Button>
+                )}
+                <Button
+                  kind="ghost"
+                  size="sm"
+                  renderIcon={Copy}
+                  onClick={() => void copyExportLink()}
+                >
+                  Copiar link
+                </Button>
+              </div>
+            </div>
+          )}
+        </Tile>
+      )}
+
+      <div className="review-sections">
+        {sections.map((group) => {
+          const approved = group.items.filter((item) => item.status === 'aprovado').length;
+          return (
+            <section className="review-section" key={group.section} aria-label={`Seção ${group.section}`}>
+              <header className="review-section-head">
+                <h2>{group.section}</h2>
+                <span className="review-section-count">
+                  {approved}/{group.items.length} aprovados
+                </span>
+              </header>
+
+              <div className="review-item-list">
+                {group.items.map((item) => {
+                  const busy = busyItemId === item.id;
+                  return (
+                    <article className={`review-item review-item--${item.status}`} key={item.id}>
+                      <div className="review-item-body">
+                        <div className="review-item-title-row">
+                          <h3>{item.title}</h3>
+                          {item.required && (
+                            <Tag type="red" size="sm">
+                              Obrigatório
+                            </Tag>
+                          )}
+                          {(item.minPhotos ?? 0) > 0 && (
+                            <Tag type="blue" size="sm">
+                              Mín. {item.minPhotos} {item.minPhotos === 1 ? 'foto' : 'fotos'}
+                            </Tag>
+                          )}
+                          {(item.maxPhotos ?? 0) > 0 && (
+                            <Tag type="teal" size="sm">
+                              Máx. {item.maxPhotos} {item.maxPhotos === 1 ? 'foto' : 'fotos'}
+                            </Tag>
+                          )}
+                          <ReviewStatusTag status={item.status} size="sm" />
+                        </div>
+                        {item.description && <p className="review-item-description">{item.description}</p>}
+
+                        {item.status !== 'pendente' && (
+                          <p className="review-signature">
+                            {item.status === 'aprovado' ? 'Aprovado' : 'Reprovado'} por{' '}
+                            <strong>{item.reviewedBy || '—'}</strong> em {formatDateTime(item.reviewedAt)}
+                          </p>
+                        )}
+
+                        {item.status === 'reprovado' && item.reason && (
+                          <div className="rejection-box">
+                            <div className="rejection-box-title">
+                              <WarningAlt size={16} />
+                              Motivo da reprovação
+                            </div>
+                            <p>{item.reason}</p>
+                          </div>
+                        )}
+
+                        {item.comment && (
+                          <div className="comment-box">
+                            <div className="comment-box-title">
+                              <Chat size={16} />
+                              Comentário
+                            </div>
+                            <p>{item.comment}</p>
+                          </div>
+                        )}
+
+                        <ChecklistAttachments
+                          checklistId={checklist.id}
+                          itemId={item.id}
+                          itemTitle={item.title}
+                          attachments={item.attachments || []}
+                          minPhotos={item.minPhotos ?? 0}
+                          maxPhotos={item.maxPhotos ?? 0}
+                        />
+                      </div>
+
+                      {!isComplete && (
+                        <div className="review-item-actions">
+                          <Button
+                            kind={item.status === 'aprovado' ? 'primary' : 'tertiary'}
+                            size="sm"
+                            renderIcon={Checkmark}
+                            disabled={busy || belowMinPhotos(item)}
+                            onClick={() => void approve(item)}
+                          >
+                            {busy ? 'Salvando…' : item.status === 'aprovado' ? 'Aprovado' : 'Aprovar'}
+                          </Button>
+                          <Button
+                            kind="danger"
+                            size="sm"
+                            renderIcon={Close}
+                            disabled={busy}
+                            onClick={() => openReject(item)}
+                          >
+                            {item.status === 'reprovado' ? 'Editar motivo' : 'Reprovar'}
+                          </Button>
+                          <Button
+                            kind="ghost"
+                            size="sm"
+                            renderIcon={Chat}
+                            disabled={busy}
+                            onClick={() => openComment(item)}
+                          >
+                            {item.comment ? 'Editar comentário' : 'Comentar'}
+                          </Button>
+                        </div>
+                      )}
+
+                      {isComplete && (
+                        <div className="review-item-actions">
+                          <Button
+                            kind="ghost"
+                            size="sm"
+                            renderIcon={Chat}
+                            disabled={busy}
+                            onClick={() => openComment(item)}
+                          >
+                            {item.comment ? 'Editar comentário' : 'Comentar'}
+                          </Button>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+
+      <div className="detail-footer">
+        <Button kind="ghost" renderIcon={ArrowLeft} onClick={() => navigate('/')}>
+          Voltar para checklists
+        </Button>
+        <Button kind="ghost" renderIcon={TrashCan} onClick={() => setDeleteOpen(true)}>
+          Excluir checklist
+        </Button>
+      </div>
+
+      <Modal
+        open={editOpen}
+        modalHeading="Editar checklist"
+        modalLabel="Informações do checklist"
+        primaryButtonText={editSaving ? 'Salvando…' : 'Salvar alterações'}
+        secondaryButtonText="Cancelar"
+        primaryButtonDisabled={editSaving || !editTitle.trim()}
+        onRequestSubmit={() => void saveEdit()}
+        onRequestClose={() => {
+          if (!editSaving) setEditOpen(false);
+        }}
+        size="md"
+      >
+        {editError && (
+          <InlineNotification
+            kind="error"
+            title="Não foi possível salvar"
+            subtitle={editError}
+            lowContrast
+            hideCloseButton
+            className="modal-notification"
+          />
+        )}
+        <div className="modal-form">
+          <TextInput
+            id="edit-checklist-title"
+            labelText="Título do checklist"
+            value={editTitle}
+            maxLength={160}
+            onChange={(event) => setEditTitle(event.target.value)}
+          />
+          <TextInput
+            id="edit-checklist-client"
+            labelText="Cliente"
+            value={editClient}
+            maxLength={120}
+            onChange={(event) => setEditClient(event.target.value)}
+          />
+          <div className="form-grid-three">
+            <TextInput
+              id="edit-checklist-afl-code"
+              labelText="AFL Code"
+              value={editAflCode}
+              maxLength={80}
+              onChange={(event) => setEditAflCode(event.target.value)}
+            />
+            <TextInput
+              id="edit-checklist-oc"
+              labelText="OC"
+              value={editOc}
+              maxLength={80}
+              onChange={(event) => setEditOc(event.target.value)}
+            />
+            <TextInput
+              id="edit-checklist-site-id"
+              labelText="Site ID"
+              value={editSiteId}
+              maxLength={80}
+              onChange={(event) => setEditSiteId(event.target.value)}
+            />
+          </div>
+          <TextInput
+            id="edit-checklist-assignee"
+            labelText="Responsável"
+            value={editAssignee}
+            maxLength={120}
+            onChange={(event) => setEditAssignee(event.target.value)}
+          />
+          <TextArea
+            id="edit-checklist-notes"
+            labelText="Observações"
+            value={editNotes}
+            rows={3}
+            maxLength={1000}
+            onChange={(event) => setEditNotes(event.target.value)}
+          />
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(rejectTarget)}
+        danger
+        modalHeading="Reprovar item"
+        modalLabel={rejectTarget?.section}
+        primaryButtonText={reviewing ? 'Salvando…' : 'Reprovar item'}
+        secondaryButtonText="Cancelar"
+        primaryButtonDisabled={!reason.trim() || reviewing}
+        onRequestSubmit={() => void submitReject()}
+        onRequestClose={() => {
+          if (!reviewing) {
+            setRejectTarget(null);
+            setReason('');
+          }
+        }}
+      >
+        <p className="modal-copy">
+          <strong>{rejectTarget?.title}</strong>
+          <br />O motivo é obrigatório, fica visível no checklist e é registrado no histórico.
+        </p>
+        <TextArea
+          id="reject-reason"
+          labelText="Motivo da reprovação"
+          placeholder="Descreva o que precisa ser corrigido antes de aprovar este item."
+          value={reason}
+          rows={4}
+          maxLength={800}
+          invalid={!reason.trim()}
+          invalidText="Informe o motivo da reprovação."
+          onChange={(event) => setReason(event.target.value)}
+        />
+        <p className="char-count">{reason.length}/800</p>
+      </Modal>
+
+      <Modal
+        open={Boolean(commentTarget)}
+        modalHeading="Comentário do item"
+        modalLabel={commentTarget?.section}
+        primaryButtonText={commenting ? 'Salvando…' : 'Salvar comentário'}
+        secondaryButtonText="Cancelar"
+        primaryButtonDisabled={commenting}
+        onRequestSubmit={() => void saveComment()}
+        onRequestClose={() => {
+          if (!commenting) {
+            setCommentTarget(null);
+            setComment('');
+          }
+        }}
+      >
+        <p className="modal-copy">
+          <strong>{commentTarget?.title}</strong>
+          <br />O comentário fica visível no item e é registrado no histórico. Deixe em branco para remover.
+        </p>
+        <TextArea
+          id="item-comment"
+          labelText="Comentário"
+          placeholder="Adicione uma observação para este item."
+          value={comment}
+          rows={4}
+          maxLength={1000}
+          onChange={(event) => setComment(event.target.value)}
+        />
+        <p className="char-count">{comment.length}/1000</p>
+      </Modal>
+
+      <ConfirmModal
+        open={completeOpen}
+        heading="Finalizar checklist?"
+        label="Conclusão"
+        confirmText="Finalizar"
+        busy={completing}
+        onConfirm={() => void finish()}
+        onClose={() => setCompleteOpen(false)}
+      >
+        <p>
+          O checklist será marcado como <strong>concluído</strong> com {summary.approved} itens aprovados e{' '}
+          {summary.rejected} reprovados. Se precisar corrigir algo depois, use “Reabrir checklist”.
+        </p>
+      </ConfirmModal>
+
+      <ConfirmModal
+        open={reopenOpen}
+        heading="Reabrir checklist?"
+        label="Nova rodada de avaliação"
+        confirmText="Reabrir"
+        busy={reopening}
+        onConfirm={() => void reopen()}
+        onClose={() => setReopenOpen(false)}
+      >
+        <p>
+          O checklist volta para o status <strong>em andamento</strong>. Os itens já avaliados serão mantidos e
+          poderão ser aprovados ou reprovados novamente.
+        </p>
+      </ConfirmModal>
+
+      <ConfirmModal
+        open={deleteOpen}
+        heading="Excluir checklist?"
+        label="Ação permanente"
+        confirmText="Excluir"
+        danger
+        busy={deleting}
+        onConfirm={() => void remove()}
+        onClose={() => setDeleteOpen(false)}
+      >
+        <p>
+          O checklist <strong>{checklist.title}</strong> e seus itens serão removidos. O histórico de ações será
+          mantido para auditoria.
+        </p>
+      </ConfirmModal>
+    </div>
+  );
+}

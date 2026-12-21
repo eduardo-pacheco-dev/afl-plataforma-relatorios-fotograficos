@@ -1,0 +1,36 @@
+{
+  "name": "afl-docs-checklist",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "build:gas": "npm run build && node scripts/build-gas.mjs",
+    "deploy:gas": "npm run build:gas && clasp push",
+    "preview": "vite preview",
+    "lint": "tsc -b --noEmit"
+  },
+  "dependencies": {
+    "@carbon/icons-react": "^11.60.0",
+    "@carbon/react": "^1.80.0",
+    "@carbon/styles": "^1.79.0",
+    "@fontsource/ibm-plex-mono": "^5.1.1",
+    "@fontsource/ibm-plex-sans": "^5.1.1",
+    "fflate": "^0.8.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "react-router-dom": "^6.30.0"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "rollup": "npm:@rollup/wasm-node@^4.70.1",
+    "typescript": "~5.6.3",
+    "vite": "^6.0.5"
+  },
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@^4.70.1"
+  }
+}

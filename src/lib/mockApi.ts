@@ -1,0 +1,1144 @@
+import { zipSync } from 'fflate';
+import type {
+  Checklist,
+  ChecklistApi,
+  ChecklistExport,
+  ChecklistInput,
+  ChecklistUpdateInput,
+  CommentInput,
+  DeleteAttachmentInput,
+  ExportPartResult,
+  HistoryEntry,
+  PublicExport,
+  ReviewInput,
+  Template,
+  TemplateInput,
+  TemplateItem,
+  UploadAttachmentInput,
+} from '../types';
+import { createImageThumbnail } from './image';
+
+const STORAGE_KEY = 'afl-docs-checklist:demo:v4';
+const EXPORTS_STORAGE_KEY = 'afl-docs-checklist:demo:exports:v1';
+const DEFAULT_ACTOR = 'Equipe QA';
+const MAX_DEMO_ATTACHMENT_BYTES = 2 * 1024 * 1024;
+
+interface DemoData {
+  templates: Template[];
+  checklists: Checklist[];
+  history: HistoryEntry[];
+}
+
+interface StoredExport extends PublicExport {
+  zipBase64?: string;
+}
+
+function uid(): string {
+  if (typeof crypto !== 'undefined' && 'randomUUID' in crypto) {
+    return crypto.randomUUID();
+  }
+  return `id-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function daysAgo(days: number, hour = 9): string {
+  const date = new Date();
+  date.setDate(date.getDate() - days);
+  date.setHours(hour, 30, 0, 0);
+  return date.toISOString();
+}
+
+function withPhotoDefaults(
+  items: Array<Omit<TemplateItem, 'minPhotos' | 'maxPhotos'>>,
+): TemplateItem[] {
+  return items.map((item) => ({ ...item, minPhotos: 0, maxPhotos: 0 }));
+}
+
+function photoCount(attachments: { kind: string }[] | undefined): number {
+  return (attachments || []).filter((attachment) => attachment.kind === 'image').length;
+}
+
+function photoLimitError(min: number, action: 'aprovar' | 'concluir'): string {
+  const noun = min === 1 ? 'foto' : 'fotos';
+  if (action === 'aprovar') {
+    return `Este item exige no mínimo ${min} ${noun} para ser aprovado.`;
+  }
+  return `Este item exige no mínimo ${min} ${noun} para a conclusão do checklist.`;
+}
+
+function seedData(): DemoData {
+  const docsItems = withPhotoDefaults([
+    {
+      id: 'ti-docs-sumario',
+      section: 'Conteúdo',
+      title: 'Sumário e links internos revisados',
+      description: 'Todos os links do sumário apontam para as páginas corretas e não há âncoras quebradas.',
+      required: true,
+      order: 0,
+    },
+    {
+      id: 'ti-docs-exemplos',
+      section: 'Conteúdo',
+      title: 'Exemplos de código testados',
+      description: 'Os snippets foram executados na versão atual e os resultados exibidos conferem.',
+      required: true,
+      order: 1,
+    },
+    {
+      id: 'ti-docs-changelog',
+      section: 'Conteúdo',
+      title: 'Changelog atualizado',
+      description: 'A página de changelog contém as mudanças desta versão, com links para os PRs.',
+      required: false,
+      order: 2,
+    },
+    {
+      id: 'ti-docs-revisao',
+      section: 'Revisão',
+      title: 'Revisão técnica concluída',
+      description: 'Outra pessoa do time revisou os detalhes técnicos e aprovou o conteúdo.',
+      required: true,
+      order: 3,
+    },
+    {
+      id: 'ti-docs-ortografia',
+      section: 'Revisão',
+      title: 'Ortografia e gramática revisadas',
+      description: 'Texto revisado com apoio de corretor e sem erros de digitação conhecidos.',
+      required: false,
+      order: 4,
+    },
+    {
+      id: 'ti-docs-build',
+      section: 'Publicação',
+      title: 'Build da documentação sem erros',
+      description: 'O pipeline de build concluiu com sucesso e sem warnings bloqueantes.',
+      required: true,
+      order: 5,
+    },
+    {
+      id: 'ti-docs-publicado',
+      section: 'Publicação',
+      title: 'Página publicada e acessível',
+      description: 'A página responde em produção e o menu de navegação aponta para ela.',
+      required: true,
+      order: 6,
+    },
+    {
+      id: 'ti-docs-divulgacao',
+      section: 'Publicação',
+      title: 'Link compartilhado nos canais internos',
+      description: 'Divulgação feita no canal de produto e no canal de engenharia.',
+      required: false,
+      order: 7,
+    },
+  ]);
+
+  const releaseItems = withPhotoDefaults([
+    {
+      id: 'ti-rel-regressao',
+      section: 'Qualidade',
+      title: 'Testes de regressão executados',
+      description: 'Suíte de regressão executada no ambiente de homologação com resultado verde.',
+      required: true,
+      order: 0,
+    },
+    {
+      id: 'ti-rel-aceite',
+      section: 'Qualidade',
+      title: 'Critérios de aceite validados',
+      description: 'Cada história do release teve os critérios de aceite conferidos pelo responsável.',
+      required: true,
+      order: 1,
+    },
+    {
+      id: 'ti-rel-defeitos',
+      section: 'Qualidade',
+      title: 'Defeitos críticos zerados',
+      description: 'Não há bugs de severidade crítica ou alta abertos para esta versão.',
+      required: true,
+      order: 2,
+    },
+    {
+      id: 'ti-rel-dependencias',
+      section: 'Segurança',
+      title: 'Dependências sem vulnerabilidades críticas',
+      description: 'Relatório de análise de dependências revisado; nenhuma vulnerabilidade crítica pendente.',
+      required: true,
+      order: 3,
+    },
+    {
+      id: 'ti-rel-permissoes',
+      section: 'Segurança',
+      title: 'Permissões e acessos revisados',
+      description: 'Novos endpoints e recursos possuem as permissões corretas e seguem o menor privilégio.',
+      required: false,
+      order: 4,
+    },
+    {
+      id: 'ti-rel-backup',
+      section: 'Deploy',
+      title: 'Backup realizado',
+      description: 'Backup do banco e dos artefatos concluído antes da janela de deploy.',
+      required: true,
+      order: 5,
+    },
+    {
+      id: 'ti-rel-rollback',
+      section: 'Deploy',
+      title: 'Plano de rollback definido',
+      description: 'Responsável, comandos e critérios de acionamento do rollback documentados.',
+      required: true,
+      order: 6,
+    },
+    {
+      id: 'ti-rel-monitoramento',
+      section: 'Deploy',
+      title: 'Monitoramento ativo após deploy',
+      description: 'Dashboards e alertas acompanhados por 30 minutos após a publicação.',
+      required: true,
+      order: 7,
+    },
+  ]);
+
+  const templates: Template[] = [
+    {
+      id: 'tpl-documentacao',
+      name: 'Publicação de documentação',
+      description: 'Valida conteúdo, revisão e publicação de uma página ou seção de documentação.',
+      category: 'Documentação',
+      createdAt: daysAgo(21),
+      updatedAt: daysAgo(3, 16),
+      items: docsItems,
+    },
+    {
+      id: 'tpl-release',
+      name: 'Homologação de release',
+      description: 'Checklist de qualidade, segurança e deploy para liberar uma nova versão.',
+      category: 'Qualidade',
+      createdAt: daysAgo(15),
+      updatedAt: daysAgo(1, 11),
+      items: releaseItems,
+    },
+  ];
+
+  const checklistItems = releaseItems.map((item) => ({
+    ...item,
+    status: 'pendente' as const,
+    reason: '',
+    comment: '',
+    reviewedBy: '',
+    reviewedAt: '',
+    attachments: [],
+  }));
+
+  const sampleChecklist: Checklist = {
+    id: 'chk-release-demo',
+    templateId: 'tpl-release',
+    templateName: 'Homologação de release',
+    title: 'Release 2026.12 - Homologação',
+    client: 'Cliente Aurora',
+    aflCode: 'AFL-REL-2026-12',
+    oc: 'OC-118',
+    siteId: 'SITE-SP-01',
+    assignee: 'Marina Costa',
+    notes: 'Janela de deploy prevista para sexta-feira, 18h. Validar com o time de plantão.',
+    status: 'em_andamento',
+    createdAt: daysAgo(2, 10),
+    updatedAt: daysAgo(0, 9),
+    completedAt: '',
+    attachments: [],
+    items: checklistItems.map((item, index) => {
+      if (index === 0 || index === 1 || index === 5) {
+        return {
+          ...item,
+          id: `ci-${index}`,
+          templateItemId: item.id,
+          status: 'aprovado',
+          reviewedBy: 'Marina Costa',
+          reviewedAt: daysAgo(1, 14),
+        };
+      }
+      if (index === 2) {
+        return {
+          ...item,
+          id: `ci-${index}`,
+          templateItemId: item.id,
+          status: 'reprovado',
+          reason: 'Ainda existe um defeito de severidade alta aberto (BUG-1842) aguardando correção.',
+          reviewedBy: 'Marina Costa',
+          reviewedAt: daysAgo(0, 9),
+        };
+      }
+      return { ...item, id: `ci-${index}`, templateItemId: item.id };
+    }),
+  };
+
+  const history: HistoryEntry[] = [
+    {
+      id: uid(),
+      timestamp: sampleChecklist.createdAt,
+      actor: 'Marina Costa',
+      action: 'checklist.created',
+      entityType: 'checklist',
+      entityId: sampleChecklist.id,
+      entityName: sampleChecklist.title,
+      details: {
+        templateName: sampleChecklist.templateName,
+        itemCount: releaseItems.length,
+        aflCode: sampleChecklist.aflCode,
+        oc: sampleChecklist.oc,
+        siteId: sampleChecklist.siteId,
+      },
+    },
+    {
+      id: uid(),
+      timestamp: daysAgo(1, 14),
+      actor: 'Marina Costa',
+      action: 'checklist.item_reviewed',
+      entityType: 'checklist',
+      entityId: sampleChecklist.id,
+      entityName: sampleChecklist.title,
+      details: {
+        itemTitle: releaseItems[0].title,
+        section: releaseItems[0].section,
+        status: 'aprovado',
+      },
+    },
+    {
+      id: uid(),
+      timestamp: daysAgo(0, 9),
+      actor: 'Marina Costa',
+      action: 'checklist.item_reviewed',
+      entityType: 'checklist',
+      entityId: sampleChecklist.id,
+      entityName: sampleChecklist.title,
+      details: {
+        itemTitle: releaseItems[2].title,
+        section: releaseItems[2].section,
+        status: 'reprovado',
+        reason: 'Ainda existe um defeito de severidade alta aberto (BUG-1842) aguardando correção.',
+      },
+    },
+  ];
+
+  return { templates, checklists: [sampleChecklist], history };
+}
+
+function load(): DemoData {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as DemoData;
+      if (parsed && Array.isArray(parsed.templates)) return parsed;
+    }
+  } catch {
+    // A demo data inválida é substituída pelo seed abaixo.
+  }
+  const seed = seedData();
+  persist(seed);
+  return seed;
+}
+
+function persist(data: DemoData): void {
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+function loadExports(): StoredExport[] {
+  try {
+    const raw = window.localStorage.getItem(EXPORTS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed as StoredExport[];
+    }
+  } catch {
+    // Dados de exportação inválidos são ignorados.
+  }
+  return [];
+}
+
+function persistExports(exports: StoredExport[]): void {
+  window.localStorage.setItem(EXPORTS_STORAGE_KEY, JSON.stringify(exports));
+}
+
+function clone<T>(value: T): T {
+  return structuredClone(value);
+}
+
+function normalizeItems(items: TemplateInput['items']): TemplateItem[] {
+  return items
+    .map((item, index) => ({
+      id: item.id || uid(),
+      section: (item.section || 'Geral').trim() || 'Geral',
+      title: item.title.trim(),
+      description: (item.description || '').trim(),
+      required: Boolean(item.required),
+      minPhotos: Math.max(0, Math.floor(Number(item.minPhotos) || 0)),
+      maxPhotos: Math.max(0, Math.floor(Number(item.maxPhotos) || 0)),
+      order: index,
+    }))
+    .filter((item) => item.title.length > 0);
+}
+
+function history(
+  data: DemoData,
+  entry: Omit<HistoryEntry, 'id' | 'timestamp'> & { timestamp?: string },
+): void {
+  data.history.unshift({
+    id: uid(),
+    timestamp: entry.timestamp || new Date().toISOString(),
+    actor: entry.actor || DEFAULT_ACTOR,
+    action: entry.action,
+    entityType: entry.entityType,
+    entityId: entry.entityId,
+    entityName: entry.entityName,
+    details: entry.details,
+  });
+}
+
+const wait = (ms = 120) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+function safeFileName(value: string): string {
+  return value.replace(/[\\/:*?"<>|]/g, '-').replace(/\s+/g, ' ').trim().slice(0, 160) || 'arquivo';
+}
+
+function base64ToBytes(base64: string): Uint8Array {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
+}
+
+function bytesToBase64(bytes: Uint8Array): string {
+  let binary = '';
+  for (let index = 0; index < bytes.length; index += 1) {
+    binary += String.fromCharCode(bytes[index]);
+  }
+  return btoa(binary);
+}
+
+function exportStamp(date: Date): string {
+  const pad = (value: number) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(
+    date.getHours(),
+  )}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+}
+
+function csvCell(value: string): string {
+  return `"${value.replace(/"/g, '""')}"`;
+}
+
+function exportDateLabel(value: string): string {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat('pt-BR', {
+    dateStyle: 'short',
+    timeStyle: 'short',
+  }).format(date);
+}
+
+export const mockApi: ChecklistApi = {
+  demoMode: true,
+
+  async listTemplates() {
+    await wait();
+    const data = load();
+    return clone([...data.templates].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+  },
+
+  async getTemplate(id) {
+    await wait();
+    const data = load();
+    const template = data.templates.find((item) => item.id === id);
+    return template ? clone(template) : null;
+  },
+
+  async saveTemplate(input: TemplateInput) {
+    await wait();
+    const data = load();
+    const now = new Date().toISOString();
+    const items = normalizeItems(input.items);
+    if (!input.name.trim()) throw new Error('Informe o nome do template.');
+    if (items.length === 0) throw new Error('Adicione pelo menos um item ao template.');
+
+    let template = input.id ? data.templates.find((item) => item.id === input.id) : undefined;
+    if (input.id && !template) throw new Error('Template não encontrado.');
+
+    if (template) {
+      template.name = input.name.trim();
+      template.description = (input.description || '').trim();
+      template.category = (input.category || '').trim();
+      template.updatedAt = now;
+      template.items = items;
+      history(data, {
+        actor: input.actor || DEFAULT_ACTOR,
+        action: 'template.updated',
+        entityType: 'template',
+        entityId: template.id,
+        entityName: template.name,
+        details: { itemCount: items.length },
+      });
+    } else {
+      template = {
+        id: uid(),
+        name: input.name.trim(),
+        description: (input.description || '').trim(),
+        category: (input.category || '').trim(),
+        createdAt: now,
+        updatedAt: now,
+        items,
+      };
+      data.templates.push(template);
+      history(data, {
+        actor: input.actor || DEFAULT_ACTOR,
+        action: 'template.created',
+        entityType: 'template',
+        entityId: template.id,
+        entityName: template.name,
+        details: { itemCount: items.length },
+      });
+    }
+
+    persist(data);
+    return clone(template);
+  },
+
+  async deleteTemplate(id, actor) {
+    await wait();
+    const data = load();
+    const template = data.templates.find((item) => item.id === id);
+    if (!template) throw new Error('Template não encontrado.');
+    data.templates = data.templates.filter((item) => item.id !== id);
+    history(data, {
+      actor: actor || DEFAULT_ACTOR,
+      action: 'template.deleted',
+      entityType: 'template',
+      entityId: template.id,
+      entityName: template.name,
+      details: { itemCount: template.items.length },
+    });
+    persist(data);
+  },
+
+  async listChecklists() {
+    await wait();
+    const data = load();
+    return clone([...data.checklists].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)));
+  },
+
+  async getChecklist(id) {
+    await wait();
+    const data = load();
+    const checklist = data.checklists.find((item) => item.id === id);
+    return checklist ? clone(checklist) : null;
+  },
+
+  async createChecklist(input: ChecklistInput) {
+    await wait();
+    const data = load();
+    const template = data.templates.find((item) => item.id === input.templateId);
+    if (!template) throw new Error('Template não encontrado.');
+    if (!input.title.trim()) throw new Error('Informe o título do checklist.');
+
+    const now = new Date().toISOString();
+    const checklist: Checklist = {
+      id: uid(),
+      templateId: template.id,
+      templateName: template.name,
+      title: input.title.trim(),
+      client: (input.client || '').trim(),
+      aflCode: (input.aflCode || '').trim(),
+      oc: (input.oc || '').trim(),
+      siteId: (input.siteId || '').trim(),
+      assignee: (input.assignee || '').trim(),
+      notes: (input.notes || '').trim(),
+      status: 'em_andamento',
+      createdAt: now,
+      updatedAt: now,
+      completedAt: '',
+      attachments: [],
+      items: template.items.map((item) => ({
+        id: uid(),
+        templateItemId: item.id,
+        section: item.section,
+        title: item.title,
+        description: item.description,
+        required: item.required,
+        minPhotos: item.minPhotos ?? 0,
+        maxPhotos: item.maxPhotos ?? 0,
+        order: item.order,
+        status: 'pendente',
+        reason: '',
+        comment: '',
+        reviewedBy: '',
+        reviewedAt: '',
+        attachments: [],
+      })),
+    };
+
+    data.checklists.push(checklist);
+    history(data, {
+      actor: input.actor || DEFAULT_ACTOR,
+      action: 'checklist.created',
+      entityType: 'checklist',
+      entityId: checklist.id,
+      entityName: checklist.title,
+      details: {
+        templateName: checklist.templateName,
+        itemCount: checklist.items.length,
+        aflCode: checklist.aflCode,
+        oc: checklist.oc,
+        siteId: checklist.siteId,
+      },
+    });
+    persist(data);
+    return clone(checklist);
+  },
+
+  async updateChecklist(input: ChecklistUpdateInput) {
+    await wait();
+    const data = load();
+    const checklist = data.checklists.find((item) => item.id === input.id);
+    if (!checklist) throw new Error('Checklist não encontrado.');
+    if (!input.title.trim()) throw new Error('Informe o título do checklist.');
+
+    checklist.title = input.title.trim();
+    checklist.client = (input.client || '').trim();
+    checklist.aflCode = (input.aflCode || '').trim();
+    checklist.oc = (input.oc || '').trim();
+    checklist.siteId = (input.siteId || '').trim();
+    checklist.assignee = (input.assignee || '').trim();
+    checklist.notes = (input.notes || '').trim();
+    checklist.updatedAt = new Date().toISOString();
+
+    history(data, {
+      actor: input.actor || DEFAULT_ACTOR,
+      action: 'checklist.updated',
+      entityType: 'checklist',
+      entityId: checklist.id,
+      entityName: checklist.title,
+      details: {
+        assignee: checklist.assignee,
+        client: checklist.client,
+        aflCode: checklist.aflCode,
+        oc: checklist.oc,
+        siteId: checklist.siteId,
+      },
+    });
+
+    persist(data);
+    return clone(checklist);
+  },
+
+  async reviewItem(input: ReviewInput) {
+    await wait();
+    const data = load();
+    const checklist = data.checklists.find((item) => item.id === input.checklistId);
+    if (!checklist) throw new Error('Checklist não encontrado.');
+    if (checklist.status === 'concluido') throw new Error('Reabra o checklist antes de avaliar itens.');
+    const item = checklist.items.find((entry) => entry.id === input.itemId);
+    if (!item) throw new Error('Item não encontrado.');
+    if (input.status === 'reprovado' && !(input.reason || '').trim()) {
+      throw new Error('Informe o motivo da reprovação.');
+    }
+    const minPhotos = item.minPhotos ?? 0;
+    if (input.status === 'aprovado' && minPhotos > 0 && photoCount(item.attachments) < minPhotos) {
+      throw new Error(photoLimitError(minPhotos, 'aprovar'));
+    }
+
+    item.status = input.status;
+    item.reason = input.status === 'reprovado' ? (input.reason || '').trim() : '';
+    item.reviewedBy = (input.actor || DEFAULT_ACTOR).trim();
+    item.reviewedAt = new Date().toISOString();
+    checklist.updatedAt = item.reviewedAt;
+
+    history(data, {
+      actor: item.reviewedBy,
+      action: 'checklist.item_reviewed',
+      entityType: 'checklist',
+      entityId: checklist.id,
+      entityName: checklist.title,
+      details: {
+        itemTitle: item.title,
+        section: item.section,
+        status: item.status,
+        reason: item.reason,
+      },
+    });
+
+    persist(data);
+    return clone(checklist);
+  },
+
+  async updateItemComment(input: CommentInput) {
+    await wait();
+    const data = load();
+    const checklist = data.checklists.find((item) => item.id === input.checklistId);
+    if (!checklist) throw new Error('Checklist não encontrado.');
+    const item = checklist.items.find((entry) => entry.id === input.itemId);
+    if (!item) throw new Error('Item não encontrado.');
+
+    item.comment = input.comment.trim();
+    checklist.updatedAt = new Date().toISOString();
+    history(data, {
+      actor: input.actor || DEFAULT_ACTOR,
+      action: 'checklist.item_commented',
+      entityType: 'checklist',
+      entityId: checklist.id,
+      entityName: checklist.title,
+      details: {
+        itemTitle: item.title,
+        section: item.section,
+        comment: item.comment,
+      },
+    });
+    persist(data);
+    return clone(checklist);
+  },
+
+  async uploadAttachment(input: UploadAttachmentInput) {
+    await wait();
+    const data = load();
+    const checklist = data.checklists.find((item) => item.id === input.checklistId);
+    if (!checklist) throw new Error('Checklist não encontrado.');
+    const item = input.itemId
+      ? checklist.items.find((entry) => entry.id === input.itemId)
+      : undefined;
+    if (input.itemId && !item) throw new Error('Item não encontrado.');
+    if (!input.fileName.trim()) throw new Error('Selecione um arquivo.');
+    if (!input.dataBase64) throw new Error('Arquivo vazio ou inválido.');
+    if (input.size > MAX_DEMO_ATTACHMENT_BYTES) {
+      throw new Error('No modo demonstração, cada arquivo pode ter no máximo 2 MB.');
+    }
+
+    const mimeType = input.mimeType || 'application/octet-stream';
+    const kind = mimeType.startsWith('image/')
+      ? 'image'
+      : mimeType.startsWith('video/')
+        ? 'video'
+        : 'file';
+    const maxPhotos = item ? item.maxPhotos ?? 0 : 0;
+    if (item && kind === 'image' && maxPhotos > 0 && photoCount(item.attachments) >= maxPhotos) {
+      throw new Error(
+        `Este item permite no máximo ${maxPhotos} ${maxPhotos === 1 ? 'foto' : 'fotos'}.`,
+      );
+    }
+    const now = new Date().toISOString();
+    const dataUrl = `data:${mimeType};base64,${input.dataBase64}`;
+    const thumbnailDataUrl =
+      kind === 'image' && mimeType !== 'image/svg+xml'
+        ? await createImageThumbnail(dataUrl)
+        : undefined;
+    const attachment = {
+      id: uid(),
+      fileName: input.fileName.trim(),
+      mimeType,
+      size: Number(input.size) || 0,
+      driveFileId: '',
+      driveUrl: '',
+      kind: kind as 'image' | 'video' | 'file',
+      createdAt: now,
+      uploadedBy: (input.actor || DEFAULT_ACTOR).trim(),
+      dataUrl,
+      thumbnailDataUrl,
+    };
+
+    if (item) {
+      item.attachments = [...(item.attachments || []), attachment];
+    } else {
+      checklist.attachments = [...(checklist.attachments || []), attachment];
+    }
+    checklist.updatedAt = now;
+
+    history(data, {
+      actor: attachment.uploadedBy,
+      action: 'checklist.attachment_added',
+      entityType: 'checklist',
+      entityId: checklist.id,
+      entityName: checklist.title,
+      details: {
+        itemTitle: item ? item.title : 'Anexos do checklist',
+        fileName: attachment.fileName,
+        kind: attachment.kind,
+        size: attachment.size,
+      },
+    });
+
+    persist(data);
+    return clone(checklist);
+  },
+
+  async deleteAttachment(input: DeleteAttachmentInput) {
+    await wait();
+    const data = load();
+    const checklist = data.checklists.find((item) => item.id === input.checklistId);
+    if (!checklist) throw new Error('Checklist não encontrado.');
+    const item = input.itemId
+      ? checklist.items.find((entry) => entry.id === input.itemId)
+      : undefined;
+    if (input.itemId && !item) throw new Error('Item não encontrado.');
+    const sourceAttachments = item ? item.attachments || [] : checklist.attachments || [];
+    const attachment = sourceAttachments.find((entry) => entry.id === input.attachmentId);
+    if (!attachment) throw new Error('Anexo não encontrado.');
+
+    if (item) {
+      item.attachments = sourceAttachments.filter((entry) => entry.id !== input.attachmentId);
+    } else {
+      checklist.attachments = sourceAttachments.filter((entry) => entry.id !== input.attachmentId);
+    }
+    checklist.updatedAt = new Date().toISOString();
+
+    history(data, {
+      actor: input.actor || DEFAULT_ACTOR,
+      action: 'checklist.attachment_removed',
+      entityType: 'checklist',
+      entityId: checklist.id,
+      entityName: checklist.title,
+      details: {
+        itemTitle: item ? item.title : 'Anexos do checklist',
+        fileName: attachment.fileName,
+        kind: attachment.kind,
+      },
+    });
+
+    persist(data);
+    return clone(checklist);
+  },
+
+  async exportChecklist(id, actor) {
+    await wait();
+    const data = load();
+    const checklist = data.checklists.find((item) => item.id === id);
+    if (!checklist) throw new Error('Checklist não encontrado.');
+    if (checklist.status !== 'concluido') {
+      throw new Error('Finalize o checklist antes de exportar.');
+    }
+
+    const files: Record<string, Uint8Array> = {};
+    const csvLines = [
+      ['Seção', 'Item', 'Status', 'Obrigatório', 'Avaliado por', 'Avaliado em', 'Motivo', 'Comentário', 'Anexos']
+        .map(csvCell)
+        .join(';'),
+    ];
+    const jsonItems: unknown[] = [];
+    let attachmentCount = 0;
+
+    checklist.items.forEach((item) => {
+      const order = String(item.order + 1).padStart(2, '0');
+      const itemFolder =
+        safeFileName(`${order} - ${item.title}`).slice(0, 100) || order;
+      const usedNames: Record<string, number> = {};
+      const attachmentNames: string[] = [];
+
+      (item.attachments || []).forEach((attachment) => {
+        if (!attachment.dataUrl) return;
+        const comma = attachment.dataUrl.indexOf(',');
+        if (comma < 0) return;
+        let fileName = safeFileName(attachment.fileName);
+        const originalKey = `${itemFolder}/${fileName}`;
+        const count = usedNames[originalKey] || 0;
+        if (count > 0) {
+          const dot = fileName.lastIndexOf('.');
+          const base = dot > 0 ? fileName.slice(0, dot) : fileName;
+          const extension = dot > 0 ? fileName.slice(dot) : '';
+          fileName = `${base} (${count})${extension}`;
+        }
+        usedNames[originalKey] = count + 1;
+        files[`${itemFolder}/${fileName}`] = base64ToBytes(
+          attachment.dataUrl.slice(comma + 1),
+        );
+        attachmentNames.push(attachment.fileName);
+        attachmentCount += 1;
+      });
+
+      csvLines.push(
+        [
+          item.section,
+          item.title,
+          item.status === 'aprovado'
+            ? 'Aprovado'
+            : item.status === 'reprovado'
+              ? 'Reprovado'
+              : 'Pendente',
+          item.required ? 'Sim' : 'Não',
+          item.reviewedBy,
+          exportDateLabel(item.reviewedAt),
+          item.reason,
+          item.comment || '',
+          attachmentNames.join(' | '),
+        ]
+          .map(csvCell)
+          .join(';'),
+      );
+
+      jsonItems.push({
+        section: item.section,
+        title: item.title,
+        description: item.description,
+        required: item.required,
+        minPhotos: item.minPhotos ?? 0,
+        maxPhotos: item.maxPhotos ?? 0,
+        photoCount: photoCount(item.attachments),
+        status: item.status,
+        reason: item.reason,
+        comment: item.comment || '',
+        reviewedBy: item.reviewedBy,
+        reviewedAt: item.reviewedAt,
+        attachments: (item.attachments || []).map((attachment) => ({
+          fileName: attachment.fileName,
+          mimeType: attachment.mimeType,
+          size: attachment.size,
+        })),
+      });
+    });
+
+    const generalAttachments = checklist.attachments || [];
+    const generalFolder = '00 - Anexos do checklist';
+    const generalNames: string[] = [];
+    const generalUsed: Record<string, number> = {};
+    generalAttachments.forEach((attachment) => {
+      if (!attachment.dataUrl) return;
+      const comma = attachment.dataUrl.indexOf(',');
+      if (comma < 0) return;
+      let fileName = safeFileName(attachment.fileName);
+      const originalKey = `${generalFolder}/${fileName}`;
+      const count = generalUsed[originalKey] || 0;
+      if (count > 0) {
+        const dot = fileName.lastIndexOf('.');
+        const base = dot > 0 ? fileName.slice(0, dot) : fileName;
+        const extension = dot > 0 ? fileName.slice(dot) : '';
+        fileName = `${base} (${count})${extension}`;
+      }
+      generalUsed[originalKey] = count + 1;
+      files[`${generalFolder}/${fileName}`] = base64ToBytes(
+        attachment.dataUrl.slice(comma + 1),
+      );
+      generalNames.push(attachment.fileName);
+      attachmentCount += 1;
+    });
+
+    if (generalAttachments.length > 0) {
+      csvLines.push(
+        ['Checklist', 'Anexos do checklist', '', '', '', '', '', generalNames.join(' | ')]
+          .map(csvCell)
+          .join(';'),
+      );
+    }
+
+    const encoder = new TextEncoder();
+    files['resumo.csv'] = encoder.encode(`\ufeff${csvLines.join('\r\n')}`);
+    files['checklist.json'] = encoder.encode(
+      JSON.stringify(
+        {
+          checklist: {
+            id: checklist.id,
+            title: checklist.title,
+            client: checklist.client,
+            aflCode: checklist.aflCode,
+            oc: checklist.oc,
+            siteId: checklist.siteId,
+            templateName: checklist.templateName,
+            assignee: checklist.assignee,
+            notes: checklist.notes,
+            status: checklist.status,
+            createdAt: checklist.createdAt,
+            updatedAt: checklist.updatedAt,
+            completedAt: checklist.completedAt,
+          },
+          items: jsonItems,
+          checklistAttachments: generalAttachments.map((attachment) => ({
+            fileName: attachment.fileName,
+            mimeType: attachment.mimeType,
+            size: attachment.size,
+          })),
+          exportedAt: new Date().toISOString(),
+          exportedBy: actor || DEFAULT_ACTOR,
+        },
+        null,
+        2,
+      ),
+    );
+
+    const zipped = zipSync(files, { level: 6 });
+    const blob = new Blob([zipped], { type: 'application/zip' });
+    const url = URL.createObjectURL(blob);
+    const now = new Date();
+    const baseName = [checklist.aflCode, checklist.oc, checklist.siteId, checklist.title]
+      .filter((value) => value.trim() !== '')
+      .join(' - ');
+    const fileName = safeFileName(
+      `${baseName || checklist.id} - export - ${exportStamp(now)}.zip`,
+    );
+    const createdAt = now.toISOString();
+    const token = uid().replace(/-/g, '');
+    const pageExport: StoredExport = {
+      token,
+      fileName,
+      url,
+      downloadUrl: url,
+      size: blob.size,
+      createdAt,
+      attachmentCount,
+      itemCount: checklist.items.length,
+      checklist: {
+        title: checklist.title,
+        client: checklist.client,
+        aflCode: checklist.aflCode,
+        oc: checklist.oc,
+        siteId: checklist.siteId,
+        templateName: checklist.templateName,
+        assignee: checklist.assignee,
+        createdAt: checklist.createdAt,
+        completedAt: checklist.completedAt,
+      },
+      items: checklist.items.map((item) => ({
+        section: item.section,
+        title: item.title,
+        status: item.status,
+        required: item.required,
+        minPhotos: item.minPhotos ?? 0,
+        maxPhotos: item.maxPhotos ?? 0,
+        reason: item.reason,
+        comment: item.comment || '',
+        reviewedBy: item.reviewedBy,
+        reviewedAt: item.reviewedAt,
+        attachmentCount: (item.attachments || []).length,
+        photoCount: photoCount(item.attachments),
+      })),
+      mode: 'zip',
+      parts: [],
+      zipBase64: zipped.length <= 3 * 1024 * 1024 ? bytesToBase64(zipped) : undefined,
+    };
+    const exports = loadExports();
+    exports.unshift(pageExport);
+    persistExports(exports);
+
+    history(data, {
+      actor: actor || DEFAULT_ACTOR,
+      action: 'checklist.exported',
+      entityType: 'checklist',
+      entityId: checklist.id,
+      entityName: checklist.title,
+      details: {
+        fileName,
+        size: blob.size,
+        attachmentCount,
+        itemCount: checklist.items.length,
+        token,
+      },
+    });
+    persist(data);
+
+    return {
+      fileName,
+      url,
+      downloadUrl: url,
+      size: blob.size,
+      createdAt,
+      attachmentCount,
+      token,
+      pageUrl: `${window.location.origin}${window.location.pathname}#/export/${token}`,
+      mode: 'zip',
+      parts: [],
+    } satisfies ChecklistExport;
+  },
+
+  async getExport(token) {
+    await wait();
+    const record = loadExports().find((entry) => entry.token === token);
+    if (!record) return null;
+    const { zipBase64, ...publicRecord } = record;
+    if (!zipBase64) return publicRecord;
+    const downloadUrl = `data:application/zip;base64,${zipBase64}`;
+    return { ...publicRecord, url: downloadUrl, downloadUrl };
+  },
+
+  async getExportPart(_token, _part): Promise<ExportPartResult> {
+    throw new Error('Exportação em partes está disponível apenas no Apps Script.');
+  },
+
+  async completeChecklist(id, actor) {
+    await wait();
+    const data = load();
+    const checklist = data.checklists.find((item) => item.id === id);
+    if (!checklist) throw new Error('Checklist não encontrado.');
+    const pending = checklist.items.filter((item) => item.status === 'pendente');
+    if (pending.length > 0) throw new Error('Avalie todos os itens antes de concluir o checklist.');
+    const missingPhotos = checklist.items.find(
+      (item) =>
+        item.status === 'aprovado' &&
+        (item.minPhotos ?? 0) > 0 &&
+        photoCount(item.attachments) < (item.minPhotos ?? 0),
+    );
+    if (missingPhotos) {
+      throw new Error(
+        `O item "${missingPhotos.title}" exige no mínimo ${missingPhotos.minPhotos} ${
+          missingPhotos.minPhotos === 1 ? 'foto' : 'fotos'
+        } para a conclusão do checklist.`,
+      );
+    }
+
+    const now = new Date().toISOString();
+    checklist.status = 'concluido';
+    checklist.completedAt = now;
+    checklist.updatedAt = now;
+    history(data, {
+      actor: actor || DEFAULT_ACTOR,
+      action: 'checklist.completed',
+      entityType: 'checklist',
+      entityId: checklist.id,
+      entityName: checklist.title,
+      details: {
+        approved: checklist.items.filter((item) => item.status === 'aprovado').length,
+        rejected: checklist.items.filter((item) => item.status === 'reprovado').length,
+      },
+    });
+    persist(data);
+    return clone(checklist);
+  },
+
+  async reopenChecklist(id, actor) {
+    await wait();
+    const data = load();
+    const checklist = data.checklists.find((item) => item.id === id);
+    if (!checklist) throw new Error('Checklist não encontrado.');
+    checklist.status = 'em_andamento';
+    checklist.completedAt = '';
+    checklist.updatedAt = new Date().toISOString();
+    history(data, {
+      actor: actor || DEFAULT_ACTOR,
+      action: 'checklist.reopened',
+      entityType: 'checklist',
+      entityId: checklist.id,
+      entityName: checklist.title,
+      details: {},
+    });
+    persist(data);
+    return clone(checklist);
+  },
+
+  async deleteChecklist(id, actor) {
+    await wait();
+    const data = load();
+    const checklist = data.checklists.find((item) => item.id === id);
+    if (!checklist) throw new Error('Checklist não encontrado.');
+    data.checklists = data.checklists.filter((item) => item.id !== id);
+    history(data, {
+      actor: actor || DEFAULT_ACTOR,
+      action: 'checklist.deleted',
+      entityType: 'checklist',
+      entityId: checklist.id,
+      entityName: checklist.title,
+      details: { templateName: checklist.templateName },
+    });
+    persist(data);
+  },
+
+  async listHistory(limit = 500) {
+    await wait();
+    const data = load();
+    return clone([...data.history].sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, limit));
+  },
+};
