@@ -1,5 +1,5 @@
 /**
- * AFL Docs Checklist — frontend + API + persistência em Google Sheets
+ * AFL Relatórios Fotográficos — frontend + API + persistência em Google Sheets
  *
  * Todo o aplicativo (React) é servido por este script via HtmlService.
  * O frontend chama o backend por google.script.run, sem CORS e sem
@@ -9,7 +9,7 @@
  * Depois crie uma nova versão da implantação do Web App.
  */
 
-var VERSION = '1.9.0';
+var VERSION = '1.10.0';
 
 var SHEETS = {
   templates: 'Templates',
@@ -25,7 +25,7 @@ var MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
 var MAX_CHECKLIST_ATTACHMENT_BYTES = 40 * 1024 * 1024;
 var MAX_EXPORT_BYTES = 700 * 1024 * 1024;
 var MAX_EXPORT_PART_BYTES = 40 * 1024 * 1024;
-var ATTACHMENTS_FOLDER_NAME = 'AFL Docs Checklist - Anexos';
+var ATTACHMENTS_FOLDER_NAME = 'AFL Relatórios Fotográficos - Anexos';
 var EXPORTS_FOLDER_NAME = 'Exportacoes';
 
 var HEADERS = {
@@ -46,6 +46,7 @@ var HEADERS = {
     'createdAt',
     'updatedAt',
     'completedAt',
+    'revision',
   ],
   ChecklistItems: [
     'id',
@@ -184,12 +185,12 @@ function renderApp() {
   try {
     return HtmlService.createTemplateFromFile('Index')
       .evaluate()
-      .setTitle('AFL Docs Checklist')
+      .setTitle('AFL Relatórios Fotográficos')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1')
       .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
   } catch (error) {
     return HtmlService.createHtmlOutput(
-      '<h1>AFL Docs Checklist</h1>' +
+      '<h1>AFL Relatórios Fotográficos</h1>' +
         '<p>O frontend ainda não foi publicado. Execute <code>npm run build:gas</code> e ' +
         '<code>clasp push</code>, depois crie uma nova versão da implantação.</p>' +
         '<pre>' +
@@ -353,7 +354,7 @@ function getSpreadsheet() {
 
   // Script independente sem planilha configurada: cria uma automaticamente.
   try {
-    var created = SpreadsheetApp.create('AFL Docs Checklist — Dados');
+    var created = SpreadsheetApp.create('AFL Relatórios Fotográficos — Dados');
     var defaultSheet = created.getSheetByName('Sheet1');
     if (defaultSheet) {
       created.deleteSheet(defaultSheet);
@@ -448,7 +449,7 @@ function seedIfEmpty() {
     {
       id: 'tpl-seed-release',
       name: 'Homologação de release',
-      description: 'Checklist de qualidade, segurança e deploy para liberar uma nova versão.',
+      description: 'Relatório de qualidade, segurança e deploy para liberar uma nova versão.',
       category: 'Qualidade',
       items: [
         ['Qualidade', 'Testes de regressão executados', 'Suíte de regressão executada no ambiente de homologação com resultado verde.', true],
@@ -693,11 +694,35 @@ function rowToChecklist(row) {
     assignee: toText(row.assignee),
     notes: toText(row.notes),
     status: toText(row.status) === 'concluido' ? 'concluido' : 'em_andamento',
+    revision: normalizeRevision(row.revision),
     createdAt: toText(row.createdAt),
     updatedAt: toText(row.updatedAt),
     completedAt: toText(row.completedAt),
     attachments: [],
   };
+}
+
+function normalizeRevision(value) {
+  var letters = toText(value).toUpperCase().replace(/[^A-Z]/g, '');
+  return letters || 'A';
+}
+
+function nextRevision(value) {
+  var letters = normalizeRevision(value);
+  var carry = 1;
+  var result = '';
+  for (var index = letters.length - 1; index >= 0; index -= 1) {
+    var code = letters.charCodeAt(index) - 64 + carry;
+    if (code > 26) {
+      code -= 26;
+      carry = 1;
+    } else {
+      carry = 0;
+    }
+    result = String.fromCharCode(64 + code) + result;
+  }
+  if (carry > 0) result = 'A' + result;
+  return result;
 }
 
 function rowToChecklistItem(row) {
@@ -839,7 +864,7 @@ function evidenceRequirementError(item, action) {
   var min = toNumber(item.minCount, 0);
   var max = toNumber(item.maxCount, 0);
   var count = itemEvidenceCount(item);
-  var suffix = action === 'aprovar' ? 'para ser aprovado.' : 'para a conclusão do checklist.';
+  var suffix = action === 'aprovar' ? 'para ser aprovado.' : 'para a conclusão do relatório.';
   var prefix = action === 'aprovar' ? 'Este item' : 'O item "' + toText(item.title) + '"';
 
   if (type === 'yesno' && count === 0) {
@@ -1080,7 +1105,7 @@ function listChecklists() {
 }
 
 function getChecklistById(id) {
-  if (!id) throw new Error('Informe o id do checklist.');
+  if (!id) throw new Error('Informe o id do relatório.');
   var row = readObjects(SHEETS.checklists).filter(function (item) {
     return toText(item.id) === id;
   })[0];
@@ -1122,7 +1147,7 @@ function createChecklist(payload) {
     if (template.items.length === 0) throw new Error('O template não possui itens.');
 
     var title = toText(payload.title);
-    if (!title) throw new Error('Informe o título do checklist.');
+    if (!title) throw new Error('Informe o título do relatório.');
 
     var id = uid();
     var now = nowIso();
@@ -1140,6 +1165,7 @@ function createChecklist(payload) {
       assignee: toText(payload.assignee),
       notes: toText(payload.notes),
       status: 'em_andamento',
+      revision: 'A',
       createdAt: now,
       updatedAt: now,
       completedAt: '',
@@ -1172,6 +1198,7 @@ function createChecklist(payload) {
       aflCode: toText(payload.aflCode),
       oc: toText(payload.oc),
       siteId: toText(payload.siteId),
+      revision: 'A',
     });
 
     return getChecklistById(id);
@@ -1182,10 +1209,10 @@ function updateChecklist(payload) {
   return withLock(function () {
     var id = toText(payload.id);
     var checklist = getChecklistById(id);
-    if (!checklist) throw new Error('Checklist não encontrado.');
+    if (!checklist) throw new Error('Relatório não encontrado.');
 
     var title = toText(payload.title);
-    if (!title) throw new Error('Informe o título do checklist.');
+    if (!title) throw new Error('Informe o título do relatório.');
 
     updateRecord(SHEETS.checklists, id, {
       title: title,
@@ -1225,9 +1252,9 @@ function reviewItem(payload) {
     }
 
     var checklist = getChecklistById(checklistId);
-    if (!checklist) throw new Error('Checklist não encontrado.');
+    if (!checklist) throw new Error('Relatório não encontrado.');
     if (checklist.status === 'concluido') {
-      throw new Error('Reabra o checklist antes de avaliar itens.');
+      throw new Error('Reabra o relatório antes de avaliar itens.');
     }
 
     var item = checklist.items.filter(function (entry) {
@@ -1269,7 +1296,7 @@ function updateItemComment(payload) {
     var actor = actorName(payload.actor);
 
     var checklist = getChecklistById(checklistId);
-    if (!checklist) throw new Error('Checklist não encontrado.');
+    if (!checklist) throw new Error('Relatório não encontrado.');
 
     var item = checklist.items.filter(function (entry) {
       return entry.id === itemId;
@@ -1324,7 +1351,7 @@ function uploadAttachment(payload) {
   var checklistId = toText(payload.checklistId);
   var itemId = toText(payload.itemId);
   var checklist = getChecklistById(checklistId);
-  if (!checklist) throw new Error('Checklist não encontrado.');
+  if (!checklist) throw new Error('Relatório não encontrado.');
 
   var item = null;
   if (itemId) {
@@ -1436,7 +1463,7 @@ function uploadAttachment(payload) {
       appendRecord(SHEETS.attachments, attachment);
       updateRecord(SHEETS.checklists, checklistId, { updatedAt: now });
       logHistory(actor, 'checklist.attachment_added', 'checklist', checklistId, checklist.title, {
-        itemTitle: item ? item.title : 'Anexos do checklist',
+        itemTitle: item ? item.title : 'Anexos do relatório',
         fileName: fileName,
         kind: kind,
         size: bytes.length,
@@ -1459,7 +1486,7 @@ function deleteAttachment(payload) {
   var itemId = toText(payload.itemId);
   var attachmentId = toText(payload.attachmentId);
   var checklist = getChecklistById(checklistId);
-  if (!checklist) throw new Error('Checklist não encontrado.');
+  if (!checklist) throw new Error('Relatório não encontrado.');
 
   var item = null;
   if (itemId) {
@@ -1488,7 +1515,7 @@ function deleteAttachment(payload) {
     });
     updateRecord(SHEETS.checklists, checklistId, { updatedAt: nowIso() });
     logHistory(actorName(payload.actor), 'checklist.attachment_removed', 'checklist', checklistId, checklist.title, {
-      itemTitle: item ? item.title : 'Anexos do checklist',
+      itemTitle: item ? item.title : 'Anexos do relatório',
       fileName: attachment.fileName,
       kind: attachment.kind,
     });
@@ -1500,9 +1527,9 @@ function deleteAttachment(payload) {
 function exportChecklist(payload) {
   var id = toText(payload.id);
   var checklist = getChecklistById(id);
-  if (!checklist) throw new Error('Checklist não encontrado.');
+  if (!checklist) throw new Error('Relatório não encontrado.');
   if (checklist.status !== 'concluido') {
-    throw new Error('Finalize o checklist antes de exportar.');
+    throw new Error('Finalize o relatório antes de exportar.');
   }
 
   var actor = actorName(payload.actor);
@@ -1622,7 +1649,7 @@ function exportChecklist(payload) {
   });
 
   var generalAttachments = checklist.attachments || [];
-  var generalFolder = '00 - Anexos do checklist';
+  var generalFolder = '00 - Anexos do relatório';
   generalAttachments.forEach(function (attachment) {
     if (!attachment.driveFileId) return;
 
@@ -1663,8 +1690,8 @@ function exportChecklist(payload) {
   if (generalAttachments.length > 0) {
     csvLines.push(
       [
-        'Checklist',
-        'Anexos do checklist',
+        'Relatório',
+        'Anexos do relatório',
         '',
         '',
         '',
@@ -1693,6 +1720,7 @@ function exportChecklist(payload) {
         assignee: checklist.assignee,
         notes: checklist.notes,
         status: checklist.status,
+        revision: normalizeRevision(checklist.revision),
         createdAt: checklist.createdAt,
         updatedAt: checklist.updatedAt,
         completedAt: checklist.completedAt,
@@ -1722,6 +1750,7 @@ function exportChecklist(payload) {
       siteId: checklist.siteId,
       templateName: checklist.templateName,
       assignee: checklist.assignee,
+      revision: normalizeRevision(checklist.revision),
       createdAt: checklist.createdAt,
       completedAt: checklist.completedAt,
     },
@@ -2163,10 +2192,10 @@ function getChecklistAttachmentFolder(checklist) {
     });
 
   if (parts.length === 0) {
-    parts.push(toText(checklist.title) || toText(checklist.id) || 'Checklist');
+    parts.push(toText(checklist.title) || toText(checklist.id) || 'Relatório');
   }
 
-  var folderName = sanitizeFileName(parts.join(' - ')).slice(0, 120) || 'Checklist';
+  var folderName = sanitizeFileName(parts.join(' - ')).slice(0, 120) || 'Relatório';
 
   var folders = root.getFoldersByName(folderName);
   if (folders.hasNext()) return folders.next();
@@ -2187,7 +2216,7 @@ function getItemAttachmentFolder(checklist, item) {
 
 function getChecklistGeneralAttachmentsFolder(checklist) {
   var checklistFolder = getChecklistAttachmentFolder(checklist);
-  var folderName = '00 - Anexos do checklist';
+  var folderName = '00 - Anexos do relatório';
   var folders = checklistFolder.getFoldersByName(folderName);
   if (folders.hasNext()) return folders.next();
   return checklistFolder.createFolder(folderName);
@@ -2226,15 +2255,15 @@ function completeChecklist(payload) {
   return withLock(function () {
     var id = toText(payload.id);
     var checklist = getChecklistById(id);
-    if (!checklist) throw new Error('Checklist não encontrado.');
+    if (!checklist) throw new Error('Relatório não encontrado.');
     if (checklist.status === 'concluido') return checklist;
-    if (checklist.items.length === 0) throw new Error('O checklist não possui itens.');
+    if (checklist.items.length === 0) throw new Error('O relatório não possui itens.');
 
     var pending = checklist.items.filter(function (item) {
       return item.status === 'pendente';
     }).length;
     if (pending > 0) {
-      throw new Error('Avalie todos os itens antes de concluir o checklist.');
+      throw new Error('Avalie todos os itens antes de concluir o relatório.');
     }
     var missingEvidenceError = null;
     checklist.items.forEach(function (item) {
@@ -2266,16 +2295,22 @@ function reopenChecklist(payload) {
   return withLock(function () {
     var id = toText(payload.id);
     var checklist = getChecklistById(id);
-    if (!checklist) throw new Error('Checklist não encontrado.');
+    if (!checklist) throw new Error('Relatório não encontrado.');
     if (checklist.status === 'em_andamento') return checklist;
 
+    var previousRevision = normalizeRevision(checklist.revision);
+    var revision = nextRevision(previousRevision);
     updateRecord(SHEETS.checklists, id, {
       status: 'em_andamento',
       completedAt: '',
+      revision: revision,
       updatedAt: nowIso(),
     });
 
-    logHistory(actorName(payload.actor), 'checklist.reopened', 'checklist', id, checklist.title, {});
+    logHistory(actorName(payload.actor), 'checklist.reopened', 'checklist', id, checklist.title, {
+      previousRevision: previousRevision,
+      revision: revision,
+    });
 
     return getChecklistById(id);
   });
@@ -2285,7 +2320,7 @@ function deleteChecklist(payload) {
   return withLock(function () {
     var id = toText(payload.id);
     var checklist = getChecklistById(id);
-    if (!checklist) throw new Error('Checklist não encontrado.');
+    if (!checklist) throw new Error('Relatório não encontrado.');
 
     checklist.items.forEach(function (item) {
       (item.attachments || []).forEach(function (attachment) {

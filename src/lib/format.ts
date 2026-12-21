@@ -1,3 +1,30 @@
+export function normalizeRevision(value: string | null | undefined): string {
+  const letters = (value || '').trim().toUpperCase().replace(/[^A-Z]/g, '');
+  return letters || 'A';
+}
+
+export function nextRevision(value: string | null | undefined): string {
+  const letters = normalizeRevision(value);
+  let carry = 1;
+  let result = '';
+  for (let index = letters.length - 1; index >= 0; index -= 1) {
+    let code = letters.charCodeAt(index) - 64 + carry;
+    if (code > 26) {
+      code -= 26;
+      carry = 1;
+    } else {
+      carry = 0;
+    }
+    result = String.fromCharCode(64 + code) + result;
+  }
+  if (carry > 0) result = `A${result}`;
+  return result;
+}
+
+export function formatRevision(value: string | null | undefined): string {
+  return `Rev ${normalizeRevision(value)}`;
+}
+
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return '—';
   const date = new Date(value);

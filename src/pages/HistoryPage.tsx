@@ -38,7 +38,7 @@ type TagType =
 
 const ENTITY_FILTERS: { id: EntityFilter; label: string }[] = [
   { id: 'todos', label: 'Todos os registros' },
-  { id: 'checklist', label: 'Checklists' },
+  { id: 'checklist', label: 'Relatórios' },
   { id: 'template', label: 'Templates' },
 ];
 
@@ -57,21 +57,21 @@ function actionMeta(entry: HistoryEntry): { label: string; type: TagType } {
     case 'template.deleted':
       return { label: 'Template excluído', type: 'red' };
     case 'checklist.created':
-      return { label: 'Checklist criado', type: 'purple' };
+      return { label: 'Relatório criado', type: 'purple' };
     case 'checklist.updated':
-      return { label: 'Checklist atualizado', type: 'cool-gray' };
+      return { label: 'Relatório atualizado', type: 'cool-gray' };
     case 'checklist.attachment_added':
       return { label: 'Anexo adicionado', type: 'cyan' };
     case 'checklist.attachment_removed':
       return { label: 'Anexo removido', type: 'warm-gray' };
     case 'checklist.completed':
-      return { label: 'Checklist concluído', type: 'green' };
+      return { label: 'Relatório concluído', type: 'green' };
     case 'checklist.exported':
-      return { label: 'Checklist exportado', type: 'blue' };
+      return { label: 'Relatório exportado', type: 'blue' };
     case 'checklist.reopened':
-      return { label: 'Checklist reaberto', type: 'warm-gray' };
+      return { label: 'Relatório reaberto', type: 'warm-gray' };
     case 'checklist.deleted':
-      return { label: 'Checklist excluído', type: 'red' };
+      return { label: 'Relatório excluído', type: 'red' };
     default:
       return { label: entry.action, type: 'gray' };
   }
@@ -121,8 +121,8 @@ function describe(entry: HistoryEntry): string {
         .filter(Boolean)
         .join(' · ');
       return identification
-        ? `Dados do checklist atualizados. ${identification}.`
-        : 'Dados do checklist atualizados.';
+        ? `Dados do relatório atualizados. ${identification}.`
+        : 'Dados do relatório atualizados.';
     }
     case 'checklist.attachment_added':
       return `Anexo "${String(details.fileName || 'arquivo')}" adicionado ao item "${String(
@@ -141,9 +141,9 @@ function describe(entry: HistoryEntry): string {
         details.attachmentCount ?? 0,
       )} anexos.`;
     case 'checklist.reopened':
-      return 'Checklist voltou para o status em andamento.';
+      return 'Relatório voltou para o status em andamento.';
     case 'checklist.deleted':
-      return `Checklist gerado pelo template "${String(details.templateName || '—')}" foi removido.`;
+      return `Relatório gerado pelo template "${String(details.templateName || '—')}" foi removido.`;
     case 'template.created':
     case 'template.updated':
       return `Template com ${String(details.itemCount ?? '—')} itens.`;
@@ -202,7 +202,7 @@ export function HistoryPage() {
       entry.actor,
       actionMeta(entry).label,
       entry.entityName,
-      entry.entityType === 'checklist' ? 'Checklist' : 'Template',
+      entry.entityType === 'checklist' ? 'Relatório' : 'Template',
       describe(entry),
     ]);
     const csv = [header, ...rows].map((row) => row.map((value) => escapeCsv(String(value))).join(';')).join('\r\n');
@@ -210,7 +210,7 @@ export function HistoryPage() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `historico-checklists-${new Date().toISOString().slice(0, 10)}.csv`;
+    link.download = `historico-relatorios-${new Date().toISOString().slice(0, 10)}.csv`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -247,7 +247,7 @@ export function HistoryPage() {
         <EmptyState
           icon={History}
           title="Nenhuma ação registrada"
-          description="Assim que você criar templates, gerar checklists ou avaliar itens, os eventos aparecerão aqui."
+          description="Assim que você criar templates, gerar relatórios ou avaliar itens, os eventos aparecerão aqui."
         />
       ) : (
         <section className="list-section" aria-label="Histórico de ações">
@@ -255,7 +255,7 @@ export function HistoryPage() {
             <Search
               size="lg"
               labelText="Buscar no histórico"
-              placeholder="Buscar por autor, item, checklist ou motivo"
+              placeholder="Buscar por autor, item, relatório ou motivo"
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value);
@@ -325,7 +325,7 @@ export function HistoryPage() {
                           <span>{entry.entityName}</span>
                         )}
                         <span className="cell-subtitle">
-                          {entry.entityType === 'checklist' ? 'Checklist' : 'Template'}
+                          {entry.entityType === 'checklist' ? 'Relatório' : 'Template'}
                           {!exists && ' · removido'}
                         </span>
                       </div>

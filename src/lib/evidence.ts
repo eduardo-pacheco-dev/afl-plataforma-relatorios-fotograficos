@@ -161,7 +161,7 @@ export function evidenceRequirementError(
   const min = item.minCount ?? 0;
   const max = item.maxCount ?? 0;
   const count = itemEvidenceCount(item);
-  const suffix = action === 'aprovar' ? 'para ser aprovado.' : 'para a conclusão do checklist.';
+  const suffix = action === 'aprovar' ? 'para ser aprovado.' : 'para a conclusão do relatório.';
   const prefix = action === 'aprovar' ? 'Este item' : `O item "${item.title}"`;
 
   if (type === 'yesno' && count === 0) {

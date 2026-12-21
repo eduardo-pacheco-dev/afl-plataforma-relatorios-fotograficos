@@ -256,7 +256,7 @@ export function TemplateEditorPage() {
       notify(
         'success',
         isEditing ? 'Template atualizado' : 'Template criado',
-        'Checklists existentes não são alterados: eles mantêm a cópia dos itens do momento da criação.',
+        'Relatórios existentes não são alterados: eles mantêm a cópia dos itens do momento da criação.',
       );
       navigate('/templates');
     } catch (caught) {
@@ -276,7 +276,7 @@ export function TemplateEditorPage() {
       <PageHeader
         eyebrow={isEditing ? 'Editar template' : 'Novo template'}
         title={name.trim() || (isEditing ? 'Editar template' : 'Novo template')}
-        description="Defina as seções e os itens que poderão ser aprovados ou reprovados em cada checklist."
+        description="Defina as seções e os itens que poderão ser aprovados ou reprovados em cada relatório fotográfico."
       />
 
       {formError && (
@@ -328,7 +328,7 @@ export function TemplateEditorPage() {
           <Tile className="editor-card">
             <div className="card-heading-row">
               <div>
-                <h2 className="card-heading">Itens do checklist</h2>
+                <h2 className="card-heading">Itens do relatório</h2>
                 <p className="card-subheading">
                   {items.length} {items.length === 1 ? 'item' : 'itens'} · a ordem aqui define a ordem de exibição
                 </p>
@@ -515,7 +515,7 @@ export function TemplateEditorPage() {
                     <div className="form-grid-full">
                       <Checkbox
                         id={`required-${item.key}`}
-                        labelText="Item obrigatório para concluir o checklist"
+                        labelText="Item obrigatório para concluir o relatório"
                         checked={item.required}
                         onChange={(event) => updateItem(item.key, { required: event.target.checked })}
                       />
@@ -585,7 +585,7 @@ export function TemplateEditorPage() {
               <p className="summary-footnote">Última atualização: {formatDateTime(existing.updatedAt)}</p>
             )}
             <div className="summary-note">
-              Ao editar um template, os checklists existentes permanecem com os itens originais.
+              Ao editar um template, os relatórios existentes permanecem com os itens originais.
             </div>
 
             <div className="summary-actions">
@@ -699,7 +699,7 @@ export function TemplateEditorPage() {
           )}
 
           <p className="template-preview-note">
-            Esta é apenas uma visualização do template. Nenhum checklist foi criado.
+            Esta é apenas uma visualização do template. Nenhum relatório foi criado.
           </p>
         </div>
       </Modal>

@@ -32,6 +32,7 @@ import { ConfirmModal } from '../components/ConfirmModal';
 import { ChecklistTable } from '../components/checklists/ChecklistTable';
 import { ChecklistCards } from '../components/checklists/ChecklistCards';
 import { ChecklistKanban } from '../components/checklists/ChecklistKanban';
+import { formatRevision } from '../lib/format';
 
 type StatusFilter = 'todos' | 'em_andamento' | 'concluido' | 'com_reprovacoes';
 type ViewMode = 'table' | 'cards' | 'kanban';
@@ -130,7 +131,7 @@ export function ChecklistsPage() {
           : checklist.status === statusFilter);
       const matchesSearch =
         !term ||
-        [checklist.title, checklist.assignee, checklist.templateName, checklist.client, checklist.aflCode, checklist.oc, checklist.siteId].some((value) =>
+        [checklist.title, checklist.assignee, checklist.templateName, checklist.client, checklist.aflCode, checklist.oc, checklist.siteId, formatRevision(checklist.revision)].some((value) =>
           value.toLocaleLowerCase('pt-BR').includes(term),
         );
       return matchesStatus && matchesSearch;
@@ -224,7 +225,7 @@ export function ChecklistsPage() {
       return;
     }
     if (!title.trim()) {
-      setFormError('Informe um título para o checklist.');
+      setFormError('Informe um título para o relatório fotográfico.');
       return;
     }
 
@@ -242,10 +243,10 @@ export function ChecklistsPage() {
         notes,
       });
       setNewOpen(false);
-      notify('success', 'Checklist criado', `${created.items.length} itens foram carregados a partir do template.`);
+      notify('success', 'Relatório fotográfico criado', `${created.items.length} itens foram carregados a partir do template.`);
       navigate(`/checklists/${created.id}`);
     } catch (caught) {
-      setFormError(caught instanceof Error ? caught.message : 'Não foi possível criar o checklist.');
+      setFormError(caught instanceof Error ? caught.message : 'Não foi possível criar o relatório fotográfico.');
     } finally {
       setCreating(false);
     }
@@ -256,7 +257,7 @@ export function ChecklistsPage() {
     setDeleting(true);
     try {
       await deleteChecklist(toDelete.id);
-      notify('success', 'Checklist excluído', `“${toDelete.title}” foi removido. O histórico foi preservado.`);
+      notify('success', 'Relatório fotográfico excluído', `“${toDelete.title}” foi removido. O histórico foi preservado.`);
       setToDelete(null);
     } catch (caught) {
       notify('error', 'Falha ao excluir', caught instanceof Error ? caught.message : 'Tente novamente.');
@@ -270,8 +271,8 @@ export function ChecklistsPage() {
   return (
     <div className="page">
       <PageHeader
-        eyebrow="AFL Docs Checklist"
-        title="Checklists"
+        eyebrow="AFL Relatórios Fotográficos"
+        title="Relatórios Fotográficos"
         description="Acompanhe as avaliações em andamento, aprove ou reprove cada item e mantenha o histórico de decisões."
         actions={
           noTemplates ? (
@@ -280,7 +281,7 @@ export function ChecklistsPage() {
             </Button>
           ) : (
             <Button kind="primary" renderIcon={Add} onClick={openNewModal}>
-              Novo checklist
+              Novo relatório
             </Button>
           )
         }
@@ -329,24 +330,24 @@ export function ChecklistsPage() {
         <EmptyState
           icon={Catalog}
           title="Crie seu primeiro template"
-          description="Templates definem os itens que serão avaliados em cada checklist. Depois de criar um, você poderá gerar quantos checklists precisar."
+          description="Templates definem os itens que serão avaliados em cada relatório fotográfico. Depois de criar um, você poderá gerar quantos relatórios precisar."
           actionLabel="Criar template"
           onAction={() => navigate('/templates/novo')}
         />
       ) : checklists.length === 0 ? (
         <EmptyState
           icon={Task}
-          title="Nenhum checklist criado"
-          description="Escolha um template para gerar um checklist e comece a aprovar ou reprovar os itens."
-          actionLabel="Novo checklist"
+          title="Nenhum relatório criado"
+          description="Escolha um template para gerar um relatório fotográfico e comece a aprovar ou reprovar os itens."
+          actionLabel="Novo relatório"
           onAction={openNewModal}
         />
       ) : (
-        <section className="list-section" aria-label="Lista de checklists">
+        <section className="list-section" aria-label="Lista de relatórios fotográficos">
           <div className="toolbar">
             <Search
               size="lg"
-              labelText="Buscar checklists"
+              labelText="Buscar relatórios"
               placeholder="Buscar por título, cliente, AFL Code, OC, Site ID ou responsável"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
@@ -356,7 +357,7 @@ export function ChecklistsPage() {
               <Dropdown
                 id="status-filter"
                 titleText=""
-                label="Filtrar checklists"
+                label="Filtrar relatórios"
                 size="lg"
                 items={STATUS_FILTERS}
                 itemToString={(item) => item?.label ?? ''}
@@ -367,7 +368,7 @@ export function ChecklistsPage() {
               <Dropdown
                 id="sort-filter"
                 titleText=""
-                label="Classificar checklists"
+                label="Classificar relatórios"
                 size="lg"
                 items={SORT_OPTIONS}
                 itemToString={(item) => item?.label ?? ''}
@@ -387,7 +388,7 @@ export function ChecklistsPage() {
 
           <div className="view-bar">
             <p className="view-count">
-              {filtered.length} {filtered.length === 1 ? 'checklist' : 'checklists'}
+              {filtered.length} {filtered.length === 1 ? 'relatório' : 'relatórios'}
             </p>
             <ContentSwitcher
               aria-label="Modo de visualização"
@@ -412,7 +413,7 @@ export function ChecklistsPage() {
 
           {filtered.length === 0 ? (
             <div className="table-empty">
-              <p>Nenhum checklist encontrado com os filtros atuais.</p>
+              <p>Nenhum relatório encontrado com os filtros atuais.</p>
               <Button
                 kind="ghost"
                 size="sm"
@@ -450,9 +451,9 @@ export function ChecklistsPage() {
 
       <Modal
         open={newOpen}
-        modalHeading="Novo checklist"
+        modalHeading="Novo relatório"
         modalLabel="A partir de um template"
-        primaryButtonText={creating ? 'Criando…' : 'Criar checklist'}
+        primaryButtonText={creating ? 'Criando…' : 'Criar relatório'}
         secondaryButtonText="Cancelar"
         primaryButtonDisabled={creating || !template || !title.trim()}
         onRequestSubmit={() => void handleCreate()}
@@ -480,7 +481,7 @@ export function ChecklistsPage() {
           />
           <TextInput
             id="checklist-title"
-            labelText="Título do checklist"
+            labelText="Título do relatório"
             placeholder="Ex.: Release 2026.12 — Homologação"
             value={title}
             maxLength={160}
@@ -523,7 +524,7 @@ export function ChecklistsPage() {
           <TextInput
             id="checklist-assignee"
             labelText="Responsável (opcional)"
-            placeholder="Nome de quem vai conduzir o checklist"
+            placeholder="Nome de quem vai conduzir o relatório"
             value={assignee}
             maxLength={120}
             onChange={(event) => setAssignee(event.target.value)}
@@ -550,7 +551,7 @@ export function ChecklistsPage() {
 
       <ConfirmModal
         open={Boolean(toDelete)}
-        heading="Excluir checklist?"
+        heading="Excluir relatório?"
         label="Ação permanente"
         confirmText="Excluir"
         danger
@@ -559,7 +560,7 @@ export function ChecklistsPage() {
         onClose={() => setToDelete(null)}
       >
         <p>
-          O checklist <strong>{toDelete?.title}</strong> e seus itens serão removidos. O histórico de ações será
+          O relatório <strong>{toDelete?.title}</strong> e seus itens serão removidos. O histórico de ações será
           mantido para auditoria.
         </p>
       </ConfirmModal>

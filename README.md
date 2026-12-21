@@ -1,23 +1,24 @@
-# AFL Docs Checklist
+# AFL Relatórios Fotográficos
 
-Aplicação de checklists com templates reutilizáveis, aprovação/reprovação item a item, motivo obrigatório nas reprovações e histórico completo de auditoria.
+Aplicação de relatórios com templates reutilizáveis, aprovação/reprovação item a item, motivo obrigatório nas reprovações e histórico completo de auditoria.
 
 **Frontend e backend rodam no mesmo projeto Google Apps Script.** O React é compilado em `Index.html` mais partials com CSS, JavaScript e fontes embutidos, servidos pelo `HtmlService`. O frontend chama o backend diretamente com `google.script.run`, sem CORS, e os dados ficam no **Google Sheets**.
 
 ## Funcionalidades
 
-- **Templates de checklist** com nome, categoria, descrição, seções e itens (obrigatórios ou não), com **tipo de evidência** por item — **Foto**, **Vídeo**, **Documento**, **Texto**, **Sim ou Não** ou **Quantidade** — e **quantidade mínima e máxima** (`0` = sem mínimo / sem limite) para os tipos de anexo/texto/quantidade.
-- **Checklists gerados a partir de templates**, com cópia independente dos itens, edição de título, responsável e observações.
-- **Identificação operacional** do checklist com **Cliente**, **AFL Code**, **OC** e **Site ID**, exibida na listagem e no detalhe.
+- **Templates de relatório** com nome, categoria, descrição, seções e itens (obrigatórios ou não), com **tipo de evidência** por item — **Foto**, **Vídeo**, **Documento**, **Texto**, **Sim ou Não** ou **Quantidade** — e **quantidade mínima e máxima** (`0` = sem mínimo / sem limite) para os tipos de anexo/texto/quantidade.
+- **Relatórios fotográficos gerados a partir de templates**, com cópia independente dos itens, edição de título, responsável e observações.
+- **Identificação operacional** do relatório com **Cliente**, **AFL Code**, **OC** e **Site ID**, exibida na listagem e no detalhe.
+- **Versionamento automático por revisão**: o relatório inicia na **Rev A** e cada reabertura gera a próxima revisão (**Rev B**, **Rev C**… até **Z**, depois **AA**, **AB**…), exibida na listagem, no detalhe, na página externa de exportação e nos arquivos exportados.
 - **Três modos de visualização**: tabela, cartões e quadro Kanban, com preferência salva no navegador.
 - **Filtros e classificação**: por status, com reprovações, busca textual e classificação por título, AFL Code, progresso, status ou atualização.
-- **Tabela paginada** com 10, 15, 25 ou 50 checklists por página e cabeçalhos ordenáveis.
+- **Tabela paginada** com 10, 15, 25 ou 50 relatórios por página e cabeçalhos ordenáveis.
 - **Exportação ao concluir**: gera um ZIP (ou partes ZIP de até 40 MB para exportações grandes) com todos os anexos, `resumo.csv` e `checklist.json`, salvo no Drive, com uma **página externa de download** e link compartilhável.
 - **Aprovação e reprovação** de cada item; a reprovação exige um motivo e a aprovação exige respeitar a evidência mínima definida no template.
 - **Evidências por tipo**: itens de foto aceitam apenas imagens, de vídeo apenas vídeos, de documento apenas arquivos (não foto/vídeo), de texto usam o campo de evidência textual (com mínimo/máximo em caracteres), de **Sim ou Não** exigem a escolha de uma resposta e de **Quantidade** aceitam um valor numérico (com mínimo/máximo opcionais de valor) antes da aprovação. O upload é bloqueado ao atingir o máximo definido.
 - **Progresso visual** com contagem de aprovados, reprovados e pendentes.
 - **Conclusão** somente quando todos os itens foram avaliados, com opção de reabrir.
-- **Anexos por item e anexos gerais do checklist**: fotos, vídeos e arquivos armazenados no Google Drive, com upload por seletor ou **drag and drop**, pré-visualização de fotos com navegação, abertura, remoção e barra de progresso.
+- **Anexos por item e anexos gerais do relatório**: fotos, vídeos e arquivos armazenados no Google Drive, com upload por seletor ou **drag and drop**, pré-visualização de fotos com navegação, abertura, remoção e barra de progresso.
 - **Histórico de auditoria** de todas as ações, incluindo uploads e remoções de anexos, com autor, data e detalhes.
 - **Exportação do histórico em CSV**.
 - **Modo demonstração** no desenvolvimento local, usando `localStorage`.
@@ -45,7 +46,7 @@ npm install
 npm run dev
 ```
 
-Abra `http://localhost:5173`. Fora do Apps Script a aplicação entra em **modo demonstração** com dois templates de exemplo, um checklist de release e histórico no `localStorage`.
+Abra `http://localhost:5173`. Fora do Apps Script a aplicação entra em **modo demonstração** com dois templates de exemplo, um relatório de release e histórico no `localStorage`.
 
 Outros comandos:
 
@@ -64,7 +65,7 @@ O backend está em [`apps-script/Code.gs`](apps-script/Code.gs), o manifesto em 
 Você pode usar um script **vinculado** a uma planilha (Extensões → Apps Script) ou um script **independente**.
 
 - **Vinculado:** a planilha ativa é detectada automaticamente.
-- **Independente sem `SPREADSHEET_ID`:** o script cria automaticamente uma planilha chamada **AFL Docs Checklist — Dados** na conta de quem executa, salva o ID em `SPREADSHEET_ID` e cria todas as abas.
+- **Independente sem `SPREADSHEET_ID`:** o script cria automaticamente uma planilha chamada **AFL Relatórios Fotográficos — Dados** na conta de quem executa, salva o ID em `SPREADSHEET_ID` e cria todas as abas.
 - **Independente com planilha existente:** copie o ID (trecho entre `/d/` e `/edit` na URL) e defina a propriedade `SPREADSHEET_ID`.
 
 O script cria automaticamente as abas `Templates`, `TemplateItems`, `Checklists`, `ChecklistItems`, `Attachments` e `History` na primeira requisição. Se a aba `Templates` estiver vazia, dois templates de exemplo são incluídos uma única vez.
@@ -87,7 +88,7 @@ Também é possível usar:
 npm run deploy:gas   # build:gas + clasp push
 ```
 
-> Se o projeto existente não for o que você quer usar, rode `clasp create --type sheets --title "AFL Docs Checklist"` ou ajuste o `scriptId` em `.clasp.json`.
+> Se o projeto existente não for o que você quer usar, rode `clasp create --type sheets --title "AFL Relatórios Fotográficos"` ou ajuste o `scriptId` em `.clasp.json`.
 
 ### 3. Autorize e prepare a planilha
 
@@ -151,36 +152,37 @@ Sem essas variáveis, o Vite local usa o modo demonstração.
 | --- | --- |
 | `Templates` | `id`, `name`, `description`, `category`, `createdAt`, `updatedAt` |
 | `TemplateItems` | `id`, `templateId`, `section`, `title`, `description`, `required`, `order`, `evidenceType`, `minCount`, `maxCount` |
-| `Checklists` | `id`, `templateId`, `templateName`, `title`, `client`, `aflCode`, `oc`, `siteId`, `assignee`, `notes`, `status`, `createdAt`, `updatedAt`, `completedAt` |
+| `Checklists` | `id`, `templateId`, `templateName`, `title`, `client`, `aflCode`, `oc`, `siteId`, `assignee`, `notes`, `status`, `createdAt`, `updatedAt`, `completedAt`, `revision` |
 | `ChecklistItems` | `id`, `checklistId`, `templateItemId`, `section`, `title`, `description`, `required`, `order`, `status`, `reason`, `reviewedBy`, `reviewedAt`, `evidenceType`, `minCount`, `maxCount` |
 | `Attachments` | `id`, `checklistId`, `itemId` (vazio para anexos gerais), `fileName`, `mimeType`, `size`, `driveFileId`, `driveUrl`, `kind`, `createdAt`, `uploadedBy` |
 | `Exports` | `token`, `checklistId`, `checklistTitle`, `fileName`, `driveFileId`, `driveUrl`, `downloadUrl`, `size`, `attachmentCount`, `itemCount`, `createdAt`, `summary` (JSON), `mode`, `partCount`, `parts` (JSON), `manifestFileId`, `exportFolderId` |
 | `History` | `id`, `timestamp`, `actor`, `action`, `entityType`, `entityId`, `entityName`, `details` (JSON) |
 
-Status de checklist: `em_andamento` ou `concluido`.
+Status de relatório: `em_andamento` ou `concluido`.
 Status de item: `pendente`, `aprovado` ou `reprovado`.
 
 ### Decisões importantes
 
-- Ao criar um checklist, os itens são **copiados** do template. Editar ou excluir o template depois **não altera** checklists existentes.
-- O tipo de evidência (`photo`, `video`, `document` ou `text`) e as quantidades mínima e máxima também são copiados para o checklist no momento da criação. `0` significa “não exigir mínimo” e “sem limite máximo”.
+- Ao criar um relatório, os itens são **copiados** do template. Editar ou excluir o template depois **não altera** relatórios existentes.
+- O tipo de evidência (`photo`, `video`, `document` ou `text`) e as quantidades mínima e máxima também são copiados para o relatório no momento da criação. `0` significa “não exigir mínimo” e “sem limite máximo”.
 - Cada item aceita apenas o tipo de evidência configurado: foto (`image`), vídeo (`video`), documento (`file`) ou texto. O limite máximo é validado no frontend e no servidor; para itens de texto, mínimo e máximo são medidos em caracteres.
-- A evidência mínima é validada ao aprovar o item e novamente ao concluir o checklist; itens aprovados sem a evidência mínima bloqueiam a conclusão.
+- A evidência mínima é validada ao aprovar o item e novamente ao concluir o relatório; itens aprovados sem a evidência mínima bloqueiam a conclusão.
 - Planilhas antigas com as colunas `minPhotos`/`maxPhotos` são lidas com fallback automático para `minCount`/`maxCount` e assumem `evidenceType = photo` quando a coluna ainda não existe.
 - Planilhas já existentes recebem automaticamente as colunas novas (`aflCode`, `oc`, `siteId`) na primeira requisição; os registros antigos ficam com esses campos vazios.
-- Anexos são armazenados no Google Drive, na pasta **AFL Docs Checklist - Anexos**, com uma subpasta por checklist nomeada como **AFL Code - OC - Site ID - Nome do template**, uma subpasta por item (`01 - Título do item`) e uma subpasta **00 - Anexos do checklist** para arquivos gerais.
-- Anexos gerais são gravados com `itemId` vazio e aparecem na seção **Anexos do checklist**, separados dos anexos de cada item.
-- Anexos enviados antes dessa organização permanecem na pasta do checklist; novos uploads são gravados na subpasta do item.
-- Ao exportar um checklist concluído, o ZIP é salvo na subpasta **Exportacoes** do checklist. Exportações de até 40 MB geram um único ZIP; acima disso, são divididas em partes ZIP de até 40 MB, somando no máximo **700 MB** de anexos.
+- Anexos são armazenados no Google Drive, na pasta **AFL Relatórios Fotográficos - Anexos**, com uma subpasta por relatório nomeada como **AFL Code - OC - Site ID - Nome do template**, uma subpasta por item (`01 - Título do item`) e uma subpasta **00 - Anexos do relatório** para arquivos gerais.
+- Anexos gerais são gravados com `itemId` vazio e aparecem na seção **Anexos do relatório**, separados dos anexos de cada item.
+- Anexos enviados antes dessa organização permanecem na pasta do relatório; novos uploads são gravados na subpasta do item.
+- Ao exportar um relatório concluído, o ZIP é salvo na subpasta **Exportacoes** do relatório. Exportações de até 40 MB geram um único ZIP; acima disso, são divididas em partes ZIP de até 40 MB, somando no máximo **700 MB** de anexos.
 - Cada exportação gera um arquivo/parte com data/hora, preservando links anteriores.
 - O ZIP é compartilhado como **qualquer pessoa com o link** (com fallback para domínio), para que o link externo funcione fora da organização. Trate o link como público.
 - Cada exportação gera um token salvo na aba `Exports`, usado pela página externa `#/export/<token>`.
-- A página externa mostra o resumo do checklist, os itens e os botões de download do ZIP e abertura no Drive. Ela usa o mesmo acesso do Web App; se a implantação exigir login, os visitantes precisarão de uma conta Google.
-- A exportação inclui os anexos dos itens, os anexos gerais do checklist na pasta `00 - Anexos do checklist`, `resumo.csv` e `checklist.json`. O limite é de **700 MB** de anexos por exportação, em partes de até 40 MB. A planilha guarda apenas os metadados.
+- A página externa mostra o resumo do relatório, os itens e os botões de download do ZIP e abertura no Drive. Ela usa o mesmo acesso do Web App; se a implantação exigir login, os visitantes precisarão de uma conta Google.
+- A exportação inclui os anexos dos itens, os anexos gerais do relatório na pasta `00 - Anexos do relatório`, `resumo.csv` e `checklist.json`. O limite é de **700 MB** de anexos por exportação, em partes de até 40 MB. A planilha guarda apenas os metadados.
 - Fotos usam uma miniatura comprimida de até 160 px na listagem de anexos; a imagem original é carregada apenas no preview.
-- Cada anexo de item pode ter no máximo **20 MB**; cada anexo geral do checklist pode ter no máximo **40 MB**. Fotos usam a miniatura do Drive, vídeos usam o player de pré-visualização do Drive e os demais arquivos abrem pelo link.
+- Cada anexo de item pode ter no máximo **20 MB**; cada anexo geral do relatório pode ter no máximo **40 MB**. Fotos usam a miniatura do Drive, vídeos usam o player de pré-visualização do Drive e os demais arquivos abrem pelo link.
 - Os anexos são compartilhados por link com o domínio (quando disponível) ou como “qualquer pessoa com o link” em contas pessoais. Ajuste isso conforme a política de segurança da sua organização.
-- Excluir um checklist ou template remove os registros operacionais, mas **preserva o histórico**.
+- Excluir um relatório ou template remove os registros operacionais, mas **preserva o histórico**.
+- A revisão (`revision`) começa em `A` na criação do relatório e é incrementada automaticamente ao reabrir o relatório; planilhas existentes assumem `A` para registros sem a coluna. O histórico registra a revisão anterior e a nova revisão em cada reabertura.
 - O servidor valida todas as regras: motivo obrigatório na reprovação, avaliação de todos os itens antes da conclusão e bloqueio de edição após conclusão.
 - As ações de escrita usam `LockService` para evitar condições de corrida entre usuários.
 - O frontend é servido pelo `HtmlService` em partials e chama `apiRequest` no servidor via `google.script.run`; não há CORS nem URL de API no bundle de produção.

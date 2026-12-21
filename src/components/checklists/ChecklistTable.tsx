@@ -14,7 +14,7 @@ import { ArrowRight, TrashCan } from '@carbon/icons-react';
 import type { Checklist } from '../../types';
 import { ChecklistStatusTag } from '../StatusTag';
 import { ReviewBar } from '../ReviewBar';
-import { formatDateTime, relativeTime } from '../../lib/format';
+import { formatDateTime, formatRevision, relativeTime } from '../../lib/format';
 
 type SortColumn = 'updated' | 'title' | 'progress' | 'status' | 'aflCode';
 type SortDirection = 'asc' | 'desc';
@@ -133,6 +133,10 @@ export function ChecklistTable({ checklists, sort, onSort, onOpen, onDelete }: C
                     <span>
                       <span className="identifier-label">Site ID</span>
                       {checklist.siteId || '—'}
+                    </span>
+                    <span>
+                      <span className="identifier-label">Revisão</span>
+                      {formatRevision(checklist.revision)}
                     </span>
                   </div>
                 </TableCell>

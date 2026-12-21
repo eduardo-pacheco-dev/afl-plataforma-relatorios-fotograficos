@@ -36,7 +36,7 @@ export function TemplatesPage() {
       notify(
         'success',
         'Template excluído',
-        'Os checklists já criados continuam intactos, pois guardam uma cópia dos itens.',
+        'Os relatórios já criados continuam intactos, pois guardam uma cópia dos itens.',
       );
       setToDelete(null);
     } catch (caught) {
@@ -51,7 +51,7 @@ export function TemplatesPage() {
       <PageHeader
         eyebrow="Modelos reutilizáveis"
         title="Templates"
-        description="Monte a estrutura de avaliação uma vez e reutilize em quantos checklists precisar. Alterações no template não afetam checklists já criados."
+        description="Monte a estrutura de avaliação uma vez e reutilize em quantos relatórios fotográficos precisar. Alterações no template não afetam relatórios já criados."
         actions={
           <Button kind="primary" renderIcon={Add} onClick={() => navigate('/templates/novo')}>
             Novo template
@@ -63,7 +63,7 @@ export function TemplatesPage() {
         <EmptyState
           icon={Catalog}
           title="Nenhum template cadastrado"
-          description="Um template organiza os itens em seções e define o que deve ser aprovado ou reprovado em cada checklist."
+          description="Um template organiza os itens em seções e define o que deve ser aprovado ou reprovado em cada relatório fotográfico."
           actionLabel="Criar template"
           onAction={() => navigate('/templates/novo')}
         />
@@ -181,7 +181,7 @@ export function TemplatesPage() {
         onClose={() => setToDelete(null)}
       >
         <p>
-          O template <strong>{toDelete?.name}</strong> será removido. Checklists já criados com ele não serão
+          O template <strong>{toDelete?.name}</strong> será removido. Relatórios já criados com ele não serão
           alterados, pois mantêm uma cópia dos itens.
         </p>
       </ConfirmModal>

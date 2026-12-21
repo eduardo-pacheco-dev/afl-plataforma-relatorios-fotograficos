@@ -3,7 +3,7 @@ import { Button, Loading, Tag, Tile } from '@carbon/react';
 import { Download, Launch } from '@carbon/icons-react';
 import { useParams } from 'react-router-dom';
 import { api } from '../lib/api';
-import { formatDateTime, formatFileSize } from '../lib/format';
+import { formatDateTime, formatFileSize, formatRevision } from '../lib/format';
 import { ReviewStatusTag } from '../components/StatusTag';
 import type { PublicExport } from '../types';
 
@@ -83,7 +83,7 @@ export function PublicExportPage() {
       <div className="public-export">
         <header className="public-export-header">
           <span className="public-export-brand">
-            <strong>AFL</strong> Docs Checklist
+            <strong>AFL</strong> Relatórios Fotográficos
           </span>
         </header>
         <main className="public-export-main public-export-main--narrow">
@@ -99,13 +99,13 @@ export function PublicExportPage() {
     <div className="public-export">
       <header className="public-export-header">
         <span className="public-export-brand">
-          <strong>AFL</strong> Docs Checklist
+          <strong>AFL</strong> Relatórios Fotográficos
         </span>
-        <Tag type="green">Checklist concluído</Tag>
+        <Tag type="green">Relatório concluído</Tag>
       </header>
 
       <main className="public-export-main">
-        <p className="public-export-eyebrow">Exportação do checklist</p>
+        <p className="public-export-eyebrow">Exportação do relatório fotográfico</p>
         <h1>{data.checklist.title}</h1>
         <p className="public-export-description">
           Concluído em {formatDateTime(data.checklist.completedAt)} · Template{' '}
@@ -113,6 +113,7 @@ export function PublicExportPage() {
         </p>
 
         <div className="public-export-tags">
+          <Tag type="blue">Revisão: {formatRevision(data.checklist.revision)}</Tag>
           {data.checklist.client && <Tag type="outline">Cliente: {data.checklist.client}</Tag>}
           <Tag type="cool-gray">AFL Code: {data.checklist.aflCode || '—'}</Tag>
           <Tag type="cool-gray">OC: {data.checklist.oc || '—'}</Tag>
@@ -154,7 +155,7 @@ export function PublicExportPage() {
                   </Button>
                 </div>
                 <p className="public-export-note">
-                  O ZIP contém todos os anexos, o resumo dos itens e os dados do checklist.
+                  O ZIP contém todos os anexos, o resumo dos itens e os dados do relatório.
                 </p>
               </>
             ) : (
@@ -196,7 +197,7 @@ export function PublicExportPage() {
                 {partError && <p className="public-export-part-error">{partError}</p>}
                 <p className="public-export-note">
                   Devido ao limite do Apps Script, esta exportação foi dividida em partes ZIP de até
-                  40 MB. A parte 01 inclui o resumo e os dados do checklist.
+                  40 MB. A parte 01 inclui o resumo e os dados do relatório.
                 </p>
               </>
             )}
@@ -225,8 +226,8 @@ export function PublicExportPage() {
           </Tile>
         </div>
 
-        <section className="public-export-items" aria-label="Itens do checklist">
-          <h2>Itens do checklist</h2>
+        <section className="public-export-items" aria-label="Itens do relatório">
+          <h2>Itens do relatório</h2>
           <div className="public-export-item-list">
             {data.items.map((item, index) => (
               <article className={`public-export-item public-export-item--${item.status}`} key={`${item.title}-${index}`}>
@@ -252,7 +253,7 @@ export function PublicExportPage() {
       </main>
 
       <footer className="public-export-footer">
-        Exportação gerada pelo AFL Docs Checklist · {formatDateTime(data.createdAt)}
+        Exportação gerada pelo AFL Relatórios Fotográficos · {formatDateTime(data.createdAt)}
       </footer>
     </div>
   );

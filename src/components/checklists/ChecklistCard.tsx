@@ -3,7 +3,7 @@ import { ArrowRight, Time, TrashCan, User } from '@carbon/icons-react';
 import type { Checklist } from '../../types';
 import { ChecklistStatusTag } from '../StatusTag';
 import { ReviewBar } from '../ReviewBar';
-import { relativeTime } from '../../lib/format';
+import { formatRevision, relativeTime } from '../../lib/format';
 
 interface ChecklistCardProps {
   checklist: Checklist;
@@ -21,6 +21,9 @@ export function ChecklistCard({ checklist, onOpen, onDelete, compact = false }: 
     <article className={`checklist-card${compact ? ' checklist-card--compact' : ''}`}>
       <div className="checklist-card-top">
         <ChecklistStatusTag status={checklist.status} />
+        <Tag type="blue" size="sm">
+          {formatRevision(checklist.revision)}
+        </Tag>
         <Tag type="outline" size="sm">
           {checklist.templateName}
         </Tag>
@@ -46,6 +49,10 @@ export function ChecklistCard({ checklist, onOpen, onDelete, compact = false }: 
         <span>
           <span className="identifier-label">Site ID</span>
           {checklist.siteId || '—'}
+        </span>
+        <span>
+          <span className="identifier-label">Revisão</span>
+          {formatRevision(checklist.revision)}
         </span>
       </div>
 

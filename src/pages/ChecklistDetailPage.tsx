@@ -33,7 +33,7 @@ import { EmptyState } from '../components/EmptyState';
 import { ChecklistStatusTag, ReviewStatusTag } from '../components/StatusTag';
 import { ReviewBar } from '../components/ReviewBar';
 import { ChecklistAttachments } from '../components/checklists/ChecklistAttachments';
-import { formatDateTime, formatFileSize } from '../lib/format';
+import { formatDateTime, formatFileSize, formatRevision, nextRevision } from '../lib/format';
 import {
   evidenceLimitText,
   evidenceRequirementError,
@@ -120,14 +120,14 @@ export function ChecklistDetailPage() {
     return (
       <div className="page">
         <Breadcrumb className="page-breadcrumb" noTrailingSlash>
-          <BreadcrumbItem href="#/">Checklists</BreadcrumbItem>
+          <BreadcrumbItem href="#/">Relatórios</BreadcrumbItem>
           <BreadcrumbItem isCurrentPage>Não encontrado</BreadcrumbItem>
         </Breadcrumb>
         <EmptyState
           icon={Task}
-          title="Checklist não encontrado"
+          title="Relatório não encontrado"
           description="Ele pode ter sido excluído ou o link está incorreto."
-          actionLabel="Voltar para checklists"
+          actionLabel="Voltar para relatórios"
           onAction={() => navigate('/')}
         />
       </div>
@@ -277,10 +277,10 @@ export function ChecklistDetailPage() {
         assignee: editAssignee,
         notes: editNotes,
       });
-      notify('success', 'Checklist atualizado', 'As alterações foram registradas no histórico.');
+      notify('success', 'Relatório atualizado', 'As alterações foram registradas no histórico.');
       setEditOpen(false);
     } catch (caught) {
-      setEditError(caught instanceof Error ? caught.message : 'Não foi possível atualizar o checklist.');
+      setEditError(caught instanceof Error ? caught.message : 'Não foi possível atualizar o relatório.');
     } finally {
       setEditSaving(false);
     }
@@ -315,10 +315,10 @@ export function ChecklistDetailPage() {
     setActionError(null);
     try {
       await completeChecklist(checklist.id);
-      notify('success', 'Checklist concluído', 'O resultado final foi registrado no histórico.');
+      notify('success', 'Relatório concluído', 'O resultado final foi registrado no histórico.');
       setCompleteOpen(false);
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : 'Não foi possível concluir o checklist.';
+      const message = caught instanceof Error ? caught.message : 'Não foi possível concluir o relatório.';
       setActionError(message);
       notify('error', 'Falha ao concluir', message);
     } finally {
@@ -333,10 +333,10 @@ export function ChecklistDetailPage() {
       await reopenChecklist(checklist.id);
       setExportResult(null);
       setExportError(null);
-      notify('info', 'Checklist reaberto', 'Os itens voltaram a poder ser avaliados.');
+      notify('info', 'Relatório reaberto', 'Os itens voltaram a poder ser avaliados.');
       setReopenOpen(false);
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : 'Não foi possível reabrir o checklist.';
+      const message = caught instanceof Error ? caught.message : 'Não foi possível reabrir o relatório.';
       setActionError(message);
       notify('error', 'Falha ao reabrir', message);
     } finally {
@@ -348,7 +348,7 @@ export function ChecklistDetailPage() {
     setDeleting(true);
     try {
       await deleteChecklist(checklist.id);
-      notify('success', 'Checklist excluído', 'O histórico de ações foi preservado.');
+      notify('success', 'Relatório excluído', 'O histórico de ações foi preservado.');
       navigate('/');
     } catch (caught) {
       notify('error', 'Falha ao excluir', caught instanceof Error ? caught.message : 'Tente novamente.');
@@ -370,7 +370,7 @@ export function ChecklistDetailPage() {
           : 'O link externo para download está disponível.',
       );
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : 'Não foi possível exportar o checklist.';
+      const message = caught instanceof Error ? caught.message : 'Não foi possível exportar o relatório.';
       setExportError(message);
       notify('error', 'Falha ao exportar', message);
     } finally {
@@ -399,7 +399,7 @@ export function ChecklistDetailPage() {
   return (
     <div className="page">
       <Breadcrumb className="page-breadcrumb" noTrailingSlash>
-        <BreadcrumbItem href="#/">Checklists</BreadcrumbItem>
+        <BreadcrumbItem href="#/">Relatórios</BreadcrumbItem>
         <BreadcrumbItem isCurrentPage>{checklist.title}</BreadcrumbItem>
       </Breadcrumb>
 
@@ -407,6 +407,7 @@ export function ChecklistDetailPage() {
         <div className="detail-header-text">
           <div className="detail-tags">
             <ChecklistStatusTag status={checklist.status} />
+            <Tag type="blue">{formatRevision(checklist.revision)}</Tag>
             <Tag type="cool-gray">{checklist.templateName}</Tag>
             {summary.rejected > 0 && (
               <Tag type="red">
@@ -423,7 +424,7 @@ export function ChecklistDetailPage() {
           </Button>
           {isComplete ? (
             <Button kind="secondary" renderIcon={Reset} onClick={() => setReopenOpen(true)}>
-              Reabrir checklist
+              Reabrir relatório
             </Button>
           ) : (
             <Button
@@ -432,14 +433,14 @@ export function ChecklistDetailPage() {
               disabled={summary.pending > 0 || summary.total === 0 || approvedMissingEvidence.length > 0}
               onClick={() => setCompleteOpen(true)}
             >
-              Finalizar checklist
+              Finalizar relatório
             </Button>
           )}
           <Button
             kind="ghost"
             hasIconOnly
             renderIcon={TrashCan}
-            iconDescription="Excluir checklist"
+            iconDescription="Excluir relatório"
             onClick={() => setDeleteOpen(true)}
           />
         </div>
@@ -516,6 +517,10 @@ export function ChecklistDetailPage() {
           <dd>{checklist.templateName}</dd>
         </div>
         <div>
+          <dt>Revisão</dt>
+          <dd>{formatRevision(checklist.revision)}</dd>
+        </div>
+        <div>
           <dt>Criado em</dt>
           <dd>{formatDateTime(checklist.createdAt)}</dd>
         </div>
@@ -535,13 +540,13 @@ export function ChecklistDetailPage() {
 
       <Tile className="checklist-attachments-panel">
         <div className="checklist-attachments-heading">
-          <h2>Anexos do checklist</h2>
-          <p>Fotos, vídeos ou arquivos gerais deste checklist, fora dos itens individuais.</p>
+          <h2>Anexos do relatório</h2>
+          <p>Fotos, vídeos ou arquivos gerais deste relatório, fora dos itens individuais.</p>
         </div>
         <ChecklistAttachments
           checklistId={checklist.id}
           itemId=""
-          itemTitle="Anexos do checklist"
+          itemTitle="Anexos do relatório"
           attachments={checklist.attachments || []}
         />
       </Tile>
@@ -550,10 +555,10 @@ export function ChecklistDetailPage() {
         <Tile className="export-panel">
           <div className="export-panel-head">
             <div className="export-panel-copy">
-              <h2>Exportar checklist</h2>
+              <h2>Exportar relatório</h2>
               <p>
                 Gera um ZIP — ou partes ZIP de até 40 MB em exportações grandes — com todos os
-                anexos, o resumo dos itens e os dados do checklist. O link externo pode ser
+                anexos, o resumo dos itens e os dados do relatório. O link externo pode ser
                 compartilhado.
               </p>
             </div>
@@ -879,17 +884,17 @@ export function ChecklistDetailPage() {
 
       <div className="detail-footer">
         <Button kind="ghost" renderIcon={ArrowLeft} onClick={() => navigate('/')}>
-          Voltar para checklists
+          Voltar para relatórios
         </Button>
         <Button kind="ghost" renderIcon={TrashCan} onClick={() => setDeleteOpen(true)}>
-          Excluir checklist
+          Excluir relatório
         </Button>
       </div>
 
       <Modal
         open={editOpen}
-        modalHeading="Editar checklist"
-        modalLabel="Informações do checklist"
+        modalHeading="Editar relatório"
+        modalLabel="Informações do relatório"
         primaryButtonText={editSaving ? 'Salvando…' : 'Salvar alterações'}
         secondaryButtonText="Cancelar"
         primaryButtonDisabled={editSaving || !editTitle.trim()}
@@ -912,7 +917,7 @@ export function ChecklistDetailPage() {
         <div className="modal-form">
           <TextInput
             id="edit-checklist-title"
-            labelText="Título do checklist"
+            labelText="Título do relatório"
             value={editTitle}
             maxLength={160}
             onChange={(event) => setEditTitle(event.target.value)}
@@ -983,7 +988,7 @@ export function ChecklistDetailPage() {
       >
         <p className="modal-copy">
           <strong>{rejectTarget?.title}</strong>
-          <br />O motivo é obrigatório, fica visível no checklist e é registrado no histórico.
+          <br />O motivo é obrigatório, fica visível no relatório e é registrado no histórico.
         </p>
         <TextArea
           id="reject-reason"
@@ -1053,7 +1058,7 @@ export function ChecklistDetailPage() {
 
       <ConfirmModal
         open={completeOpen}
-        heading="Finalizar checklist?"
+        heading="Finalizar relatório?"
         label="Conclusão"
         confirmText="Finalizar"
         busy={completing}
@@ -1061,14 +1066,14 @@ export function ChecklistDetailPage() {
         onClose={() => setCompleteOpen(false)}
       >
         <p>
-          O checklist será marcado como <strong>concluído</strong> com {summary.approved} itens aprovados e{' '}
-          {summary.rejected} reprovados. Se precisar corrigir algo depois, use “Reabrir checklist”.
+          O relatório será marcado como <strong>concluído</strong> com {summary.approved} itens aprovados e{' '}
+          {summary.rejected} reprovados. Se precisar corrigir algo depois, use “Reabrir relatório”.
         </p>
       </ConfirmModal>
 
       <ConfirmModal
         open={reopenOpen}
-        heading="Reabrir checklist?"
+        heading="Reabrir relatório?"
         label="Nova rodada de avaliação"
         confirmText="Reabrir"
         busy={reopening}
@@ -1076,14 +1081,15 @@ export function ChecklistDetailPage() {
         onClose={() => setReopenOpen(false)}
       >
         <p>
-          O checklist volta para o status <strong>em andamento</strong>. Os itens já avaliados serão mantidos e
-          poderão ser aprovados ou reprovados novamente.
+          O relatório volta para o status <strong>em andamento</strong> e passa para a revisão{' '}
+          <strong>{formatRevision(nextRevision(checklist.revision))}</strong>. Os itens já avaliados serão
+          mantidos e poderão ser aprovados ou reprovados novamente.
         </p>
       </ConfirmModal>
 
       <ConfirmModal
         open={deleteOpen}
-        heading="Excluir checklist?"
+        heading="Excluir relatório?"
         label="Ação permanente"
         confirmText="Excluir"
         danger
@@ -1092,7 +1098,7 @@ export function ChecklistDetailPage() {
         onClose={() => setDeleteOpen(false)}
       >
         <p>
-          O checklist <strong>{checklist.title}</strong> e seus itens serão removidos. O histórico de ações será
+          O relatório <strong>{checklist.title}</strong> e seus itens serão removidos. O histórico de ações será
           mantido para auditoria.
         </p>
       </ConfirmModal>

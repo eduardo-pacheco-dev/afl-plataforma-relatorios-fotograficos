@@ -26,7 +26,7 @@ import { useUser } from '../context/UserContext';
 import { useNotifications } from '../context/NotificationContext';
 
 const NAV_ITEMS = [
-  { path: '/', label: 'Checklists', icon: Task },
+  { path: '/', label: 'Relatórios Fotográficos', icon: Task },
   { path: '/templates', label: 'Templates', icon: Catalog },
   { path: '/historico', label: 'Histórico', icon: History },
 ];
@@ -65,7 +65,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="app-shell">
       <SkipToContent />
       <Theme theme="g100" as="div" className="app-nav-theme">
-      <Header aria-label="AFL Docs Checklist">
+      <Header aria-label="AFL Relatórios Fotográficos">
         <HeaderMenuButton
           aria-label={menuOpen ? 'Fechar menu' : 'Abrir menu'}
           isActive={menuOpen}
@@ -74,7 +74,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           onClick={() => setMenuOpen((open) => !open)}
         />
         <HeaderName href="#/" prefix="AFL">
-          Docs Checklist
+          Relatórios Fotográficos
         </HeaderName>
         <HeaderNavigation aria-label="Navegação principal" className="app-desktop-nav">
           {NAV_ITEMS.map((item) => (
@@ -143,7 +143,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {loading ? (
           <div className="app-loading">
             <Loading description="Carregando dados" withOverlay={false} small />
-            <p>Carregando templates e checklists…</p>
+            <p>Carregando templates e relatórios fotográficos…</p>
           </div>
         ) : (
           <>

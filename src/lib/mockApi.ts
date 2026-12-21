@@ -17,6 +17,7 @@ import type {
   UploadAttachmentInput,
 } from '../types';
 import { createImageThumbnail } from './image';
+import { nextRevision, normalizeRevision } from './format';
 import {
   countEvidenceAttachments,
   evidenceAttachmentKind,
@@ -217,7 +218,7 @@ function seedData(): DemoData {
     {
       id: 'tpl-release',
       name: 'Homologação de release',
-      description: 'Checklist de qualidade, segurança e deploy para liberar uma nova versão.',
+      description: 'Relatório de qualidade, segurança e deploy para liberar uma nova versão.',
       category: 'Qualidade',
       createdAt: daysAgo(15),
       updatedAt: daysAgo(1, 11),
@@ -247,6 +248,7 @@ function seedData(): DemoData {
     assignee: 'Marina Costa',
     notes: 'Janela de deploy prevista para sexta-feira, 18h. Validar com o time de plantão.',
     status: 'em_andamento',
+    revision: 'A',
     createdAt: daysAgo(2, 10),
     updatedAt: daysAgo(0, 9),
     completedAt: '',
@@ -545,7 +547,7 @@ export const mockApi: ChecklistApi = {
     const data = load();
     const template = data.templates.find((item) => item.id === input.templateId);
     if (!template) throw new Error('Template não encontrado.');
-    if (!input.title.trim()) throw new Error('Informe o título do checklist.');
+    if (!input.title.trim()) throw new Error('Informe o título do relatório.');
 
     const now = new Date().toISOString();
     const checklist: Checklist = {
@@ -560,6 +562,7 @@ export const mockApi: ChecklistApi = {
       assignee: (input.assignee || '').trim(),
       notes: (input.notes || '').trim(),
       status: 'em_andamento',
+      revision: 'A',
       createdAt: now,
       updatedAt: now,
       completedAt: '',
@@ -607,8 +610,8 @@ export const mockApi: ChecklistApi = {
     await wait();
     const data = load();
     const checklist = data.checklists.find((item) => item.id === input.id);
-    if (!checklist) throw new Error('Checklist não encontrado.');
-    if (!input.title.trim()) throw new Error('Informe o título do checklist.');
+    if (!checklist) throw new Error('Relatório não encontrado.');
+    if (!input.title.trim()) throw new Error('Informe o título do relatório.');
 
     checklist.title = input.title.trim();
     checklist.client = (input.client || '').trim();
@@ -642,8 +645,8 @@ export const mockApi: ChecklistApi = {
     await wait();
     const data = load();
     const checklist = data.checklists.find((item) => item.id === input.checklistId);
-    if (!checklist) throw new Error('Checklist não encontrado.');
-    if (checklist.status === 'concluido') throw new Error('Reabra o checklist antes de avaliar itens.');
+    if (!checklist) throw new Error('Relatório não encontrado.');
+    if (checklist.status === 'concluido') throw new Error('Reabra o relatório antes de avaliar itens.');
     const item = checklist.items.find((entry) => entry.id === input.itemId);
     if (!item) throw new Error('Item não encontrado.');
     if (input.status === 'reprovado' && !(input.reason || '').trim()) {
@@ -682,7 +685,7 @@ export const mockApi: ChecklistApi = {
     await wait();
     const data = load();
     const checklist = data.checklists.find((item) => item.id === input.checklistId);
-    if (!checklist) throw new Error('Checklist não encontrado.');
+    if (!checklist) throw new Error('Relatório não encontrado.');
     const item = checklist.items.find((entry) => entry.id === input.itemId);
     if (!item) throw new Error('Item não encontrado.');
 
@@ -740,7 +743,7 @@ export const mockApi: ChecklistApi = {
     await wait();
     const data = load();
     const checklist = data.checklists.find((item) => item.id === input.checklistId);
-    if (!checklist) throw new Error('Checklist não encontrado.');
+    if (!checklist) throw new Error('Relatório não encontrado.');
     const item = input.itemId
       ? checklist.items.find((entry) => entry.id === input.itemId)
       : undefined;
@@ -808,7 +811,7 @@ export const mockApi: ChecklistApi = {
       entityId: checklist.id,
       entityName: checklist.title,
       details: {
-        itemTitle: item ? item.title : 'Anexos do checklist',
+        itemTitle: item ? item.title : 'Anexos do relatório',
         fileName: attachment.fileName,
         kind: attachment.kind,
         size: attachment.size,
@@ -823,7 +826,7 @@ export const mockApi: ChecklistApi = {
     await wait();
     const data = load();
     const checklist = data.checklists.find((item) => item.id === input.checklistId);
-    if (!checklist) throw new Error('Checklist não encontrado.');
+    if (!checklist) throw new Error('Relatório não encontrado.');
     const item = input.itemId
       ? checklist.items.find((entry) => entry.id === input.itemId)
       : undefined;
@@ -846,7 +849,7 @@ export const mockApi: ChecklistApi = {
       entityId: checklist.id,
       entityName: checklist.title,
       details: {
-        itemTitle: item ? item.title : 'Anexos do checklist',
+        itemTitle: item ? item.title : 'Anexos do relatório',
         fileName: attachment.fileName,
         kind: attachment.kind,
       },
@@ -860,9 +863,9 @@ export const mockApi: ChecklistApi = {
     await wait();
     const data = load();
     const checklist = data.checklists.find((item) => item.id === id);
-    if (!checklist) throw new Error('Checklist não encontrado.');
+    if (!checklist) throw new Error('Relatório não encontrado.');
     if (checklist.status !== 'concluido') {
-      throw new Error('Finalize o checklist antes de exportar.');
+      throw new Error('Finalize o relatório antes de exportar.');
     }
 
     const files: Record<string, Uint8Array> = {};
@@ -945,7 +948,7 @@ export const mockApi: ChecklistApi = {
     });
 
     const generalAttachments = checklist.attachments || [];
-    const generalFolder = '00 - Anexos do checklist';
+    const generalFolder = '00 - Anexos do relatório';
     const generalNames: string[] = [];
     const generalUsed: Record<string, number> = {};
     generalAttachments.forEach((attachment) => {
@@ -971,7 +974,7 @@ export const mockApi: ChecklistApi = {
 
     if (generalAttachments.length > 0) {
       csvLines.push(
-        ['Checklist', 'Anexos do checklist', '', '', '', '', '', generalNames.join(' | ')]
+        ['Relatório', 'Anexos do relatório', '', '', '', '', '', generalNames.join(' | ')]
           .map(csvCell)
           .join(';'),
       );
@@ -993,6 +996,7 @@ export const mockApi: ChecklistApi = {
             assignee: checklist.assignee,
             notes: checklist.notes,
             status: checklist.status,
+            revision: normalizeRevision(checklist.revision),
             createdAt: checklist.createdAt,
             updatedAt: checklist.updatedAt,
             completedAt: checklist.completedAt,
@@ -1040,6 +1044,7 @@ export const mockApi: ChecklistApi = {
         siteId: checklist.siteId,
         templateName: checklist.templateName,
         assignee: checklist.assignee,
+        revision: normalizeRevision(checklist.revision),
         createdAt: checklist.createdAt,
         completedAt: checklist.completedAt,
       },
@@ -1114,9 +1119,9 @@ export const mockApi: ChecklistApi = {
     await wait();
     const data = load();
     const checklist = data.checklists.find((item) => item.id === id);
-    if (!checklist) throw new Error('Checklist não encontrado.');
+    if (!checklist) throw new Error('Relatório não encontrado.');
     const pending = checklist.items.filter((item) => item.status === 'pendente');
-    if (pending.length > 0) throw new Error('Avalie todos os itens antes de concluir o checklist.');
+    if (pending.length > 0) throw new Error('Avalie todos os itens antes de concluir o relatório.');
     const missingEvidence = checklist.items.find(
       (item) => item.status === 'aprovado' && evidenceRequirementError(item, 'concluir') !== null,
     );
@@ -1147,9 +1152,12 @@ export const mockApi: ChecklistApi = {
     await wait();
     const data = load();
     const checklist = data.checklists.find((item) => item.id === id);
-    if (!checklist) throw new Error('Checklist não encontrado.');
+    if (!checklist) throw new Error('Relatório não encontrado.');
+    const previousRevision = normalizeRevision(checklist.revision);
+    const revision = nextRevision(previousRevision);
     checklist.status = 'em_andamento';
     checklist.completedAt = '';
+    checklist.revision = revision;
     checklist.updatedAt = new Date().toISOString();
     history(data, {
       actor: actor || DEFAULT_ACTOR,
@@ -1157,7 +1165,7 @@ export const mockApi: ChecklistApi = {
       entityType: 'checklist',
       entityId: checklist.id,
       entityName: checklist.title,
-      details: {},
+      details: { previousRevision, revision },
     });
     persist(data);
     return clone(checklist);
@@ -1167,7 +1175,7 @@ export const mockApi: ChecklistApi = {
     await wait();
     const data = load();
     const checklist = data.checklists.find((item) => item.id === id);
-    if (!checklist) throw new Error('Checklist não encontrado.');
+    if (!checklist) throw new Error('Relatório não encontrado.');
     data.checklists = data.checklists.filter((item) => item.id !== id);
     history(data, {
       actor: actor || DEFAULT_ACTOR,

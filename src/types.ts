@@ -71,6 +71,7 @@ export interface Checklist {
   assignee: string;
   notes: string;
   status: ChecklistStatus;
+  revision: string;
   createdAt: string;
   updatedAt: string;
   completedAt: string;
@@ -194,6 +195,7 @@ export interface ExportChecklistSummary {
   siteId: string;
   templateName: string;
   assignee: string;
+  revision?: string;
   createdAt: string;
   completedAt: string;
 }
