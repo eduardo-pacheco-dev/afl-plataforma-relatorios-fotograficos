@@ -39,6 +39,7 @@ import {
   evidenceRequirementError,
   getEvidenceTypeInfo,
   normalizeEvidenceType,
+  normalizeQuantity,
   normalizeYesNoAnswer,
   yesNoAnswerLabel,
 } from '../lib/evidence';
@@ -94,6 +95,7 @@ export function ChecklistDetailPage() {
   const [editNotes, setEditNotes] = useState('');
   const [editSaving, setEditSaving] = useState(false);
   const [editError, setEditError] = useState<string | null>(null);
+  const [quantityDrafts, setQuantityDrafts] = useState<Record<string, string>>({});
   const [exporting, setExporting] = useState(false);
   const [exportResult, setExportResult] = useState<ChecklistExport | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -163,6 +165,37 @@ export function ChecklistDetailPage() {
       const message = caught instanceof Error ? caught.message : 'Não foi possível registrar a resposta.';
       setActionError(message);
       notify('error', 'Falha ao registrar resposta', message);
+    } finally {
+      setBusyItemId(null);
+    }
+  };
+
+  const saveQuantity = async (item: ChecklistItem, rawValue: string) => {
+    const parsed = normalizeQuantity(rawValue);
+    if (!parsed.valid) {
+      const message = 'Informe uma quantidade numérica maior ou igual a zero.';
+      setActionError(message);
+      notify('error', 'Quantidade inválida', message);
+      return;
+    }
+    setBusyItemId(item.id);
+    setActionError(null);
+    try {
+      await updateItemComment({ checklistId: checklist.id, itemId: item.id, comment: parsed.value });
+      setQuantityDrafts((current) => {
+        const next = { ...current };
+        delete next[item.id];
+        return next;
+      });
+      notify(
+        'success',
+        parsed.number === null ? 'Quantidade removida' : 'Quantidade registrada',
+        item.title,
+      );
+    } catch (caught) {
+      const message = caught instanceof Error ? caught.message : 'Não foi possível salvar a quantidade.';
+      setActionError(message);
+      notify('error', 'Falha ao salvar quantidade', message);
     } finally {
       setBusyItemId(null);
     }
@@ -623,7 +656,10 @@ export function ChecklistDetailPage() {
                   const evidenceError = evidenceRequirementError(item, 'aprovar');
                   const isTextEvidence = evidenceType === 'text';
                   const isYesNoEvidence = evidenceType === 'yesno';
+                  const isQuantityEvidence = evidenceType === 'quantity';
                   const yesNoAnswer = normalizeYesNoAnswer(item.comment);
+                  const quantityDraft = quantityDrafts[item.id] ?? item.comment ?? '';
+                  const parsedQuantityDraft = normalizeQuantity(quantityDraft);
                   return (
                     <article className={`review-item review-item--${item.status}`} key={item.id}>
                       <div className="review-item-body">
@@ -676,6 +712,49 @@ export function ChecklistDetailPage() {
                               </Tag>
                             )}
                           </div>
+                        ) : isQuantityEvidence ? (
+                          <div className="quantity-evidence">
+                            <span className="yesno-evidence-label">Quantidade:</span>
+                            {isComplete ? (
+                              parsedQuantityDraft.number === null ? (
+                                <Tag type="gray" size="sm">
+                                  Sem quantidade
+                                </Tag>
+                              ) : (
+                                <Tag type="blue" size="sm">
+                                  {parsedQuantityDraft.value}
+                                </Tag>
+                              )
+                            ) : (
+                              <>
+                                <TextInput
+                                  id={`quantity-${item.id}`}
+                                  labelText="Quantidade"
+                                  type="number"
+                                  min={0}
+                                  step="any"
+                                  placeholder="Informe a quantidade"
+                                  value={quantityDraft}
+                                  invalid={!parsedQuantityDraft.valid}
+                                  invalidText="Informe um número maior ou igual a zero."
+                                  onChange={(event) =>
+                                    setQuantityDrafts((current) => ({
+                                      ...current,
+                                      [item.id]: event.target.value,
+                                    }))
+                                  }
+                                />
+                                <Button
+                                  kind="primary"
+                                  size="sm"
+                                  disabled={busy || !parsedQuantityDraft.valid}
+                                  onClick={() => void saveQuantity(item, quantityDraft)}
+                                >
+                                  {busy ? 'Salvando…' : 'Salvar quantidade'}
+                                </Button>
+                              </>
+                            )}
+                          </div>
                         ) : (
                           item.comment && (
                             <div className="comment-box">
@@ -694,7 +773,7 @@ export function ChecklistDetailPage() {
                             {limitText ? ` ${limitText}.` : ''} Use o botão{' '}
                             {item.comment ? '“Editar texto”' : '“Adicionar texto”'} abaixo.
                           </p>
-                        ) : isYesNoEvidence ? null : (
+                        ) : isYesNoEvidence || isQuantityEvidence ? null : (
                           <ChecklistAttachments
                             checklistId={checklist.id}
                             itemId={item.id}
@@ -750,7 +829,7 @@ export function ChecklistDetailPage() {
                           >
                             {item.status === 'reprovado' ? 'Editar motivo' : 'Reprovar'}
                           </Button>
-                          {!isYesNoEvidence && (
+                          {!isYesNoEvidence && !isQuantityEvidence && (
                             <Button
                               kind="ghost"
                               size="sm"
@@ -770,7 +849,7 @@ export function ChecklistDetailPage() {
                         </div>
                       )}
 
-                      {isComplete && !isYesNoEvidence && (
+                      {isComplete && !isYesNoEvidence && !isQuantityEvidence && (
                         <div className="review-item-actions">
                           <Button
                             kind="ghost"

@@ -758,7 +758,7 @@ function rowToHistory(row) {
   };
 }
 
-var EVIDENCE_TYPES = ['photo', 'video', 'document', 'text', 'yesno'];
+var EVIDENCE_TYPES = ['photo', 'video', 'document', 'text', 'yesno', 'quantity'];
 
 var EVIDENCE_INFO = {
   photo: { label: 'Foto', singular: 'foto', plural: 'fotos', kind: 'image' },
@@ -766,7 +766,18 @@ var EVIDENCE_INFO = {
   document: { label: 'Documento', singular: 'documento', plural: 'documentos', kind: 'file' },
   text: { label: 'Texto', singular: 'caractere', plural: 'caracteres', kind: null },
   yesno: { label: 'Sim ou Não', singular: 'resposta', plural: 'respostas', kind: null },
+  quantity: { label: 'Quantidade', singular: 'quantidade', plural: 'quantidades', kind: null },
 };
+
+function parseQuantity(value) {
+  var trimmed = trimText(value);
+  if (!trimmed) return { valid: true, value: '', number: null };
+  var normalized = trimmed.replace(',', '.');
+  if (!/^\d+(\.\d+)?$/.test(normalized)) return { valid: false, value: '', number: null };
+  var parsed = Number(normalized);
+  if (!isFinite(parsed) || parsed < 0) return { valid: false, value: '', number: null };
+  return { valid: true, value: String(parsed), number: parsed };
+}
 
 function normalizeYesNoAnswer(value) {
   var normalized = trimText(value).toLowerCase();
@@ -811,6 +822,10 @@ function itemEvidenceCount(item) {
   var type = normalizeEvidenceType(item.evidenceType);
   if (type === 'text') return trimText(item.comment).length;
   if (type === 'yesno') return normalizeYesNoAnswer(item.comment) ? 1 : 0;
+  if (type === 'quantity') {
+    var quantity = parseQuantity(item.comment);
+    return quantity.number === null ? 0 : quantity.number;
+  }
   return countEvidenceAttachments(item.attachments, type);
 }
 
@@ -829,6 +844,19 @@ function evidenceRequirementError(item, action) {
 
   if (type === 'yesno' && count === 0) {
     return prefix + ' exige uma resposta Sim ou Não ' + suffix;
+  }
+  if (type === 'quantity') {
+    var quantity = parseQuantity(item.comment);
+    if (quantity.number === null) {
+      return prefix + ' exige uma quantidade ' + suffix;
+    }
+    if (min > 0 && quantity.number < min) {
+      return prefix + ' exige uma quantidade mínima de ' + min + ' ' + suffix;
+    }
+    if (max > 0 && quantity.number > max) {
+      return prefix + ' permite uma quantidade máxima de ' + max + ' ' + suffix;
+    }
+    return null;
   }
   if (min > 0 && count < min) {
     return prefix + ' exige no mínimo ' + min + ' ' + (min === 1 ? info.singular : info.plural) + ' ' + suffix;
@@ -896,15 +924,22 @@ function getTemplateById(id) {
 function normalizeTemplateItems(items) {
   return (items || [])
     .map(function (item, index) {
+      var evidenceType = normalizeEvidenceType(item.evidenceType);
+      var normalizeLimit = function (value) {
+        var parsed = Math.max(0, toNumber(value, 0));
+        return evidenceType === 'quantity' ? parsed : Math.floor(parsed);
+      };
+      var minRaw = item.minCount !== undefined ? item.minCount : item.minPhotos;
+      var maxRaw = item.maxCount !== undefined ? item.maxCount : item.maxPhotos;
       return {
         id: toText(item.id) || uid(),
         section: toText(item.section) || 'Geral',
         title: toText(item.title),
         description: toText(item.description),
         required: Boolean(item.required),
-        evidenceType: normalizeEvidenceType(item.evidenceType),
-        minCount: Math.max(0, Math.floor(toNumber(item.minCount !== undefined ? item.minCount : item.minPhotos, 0))),
-        maxCount: Math.max(0, Math.floor(toNumber(item.maxCount !== undefined ? item.maxCount : item.maxPhotos, 0))),
+        evidenceType: evidenceType,
+        minCount: normalizeLimit(minRaw),
+        maxCount: normalizeLimit(maxRaw),
         order: index,
       };
     })
@@ -1245,6 +1280,23 @@ function updateItemComment(payload) {
         throw new Error('Resposta inválida. Use Sim ou Não.');
       }
       comment = normalizeYesNoAnswer(comment);
+    }
+    if (normalizeEvidenceType(item.evidenceType) === 'quantity') {
+      var quantity = parseQuantity(comment);
+      if (!quantity.valid) {
+        throw new Error('Informe uma quantidade numérica maior ou igual a zero.');
+      }
+      if (quantity.number !== null) {
+        var minQuantity = toNumber(item.minCount, 0);
+        var maxQuantity = toNumber(item.maxCount, 0);
+        if (minQuantity > 0 && quantity.number < minQuantity) {
+          throw new Error('A quantidade deve ser no mínimo ' + minQuantity + '.');
+        }
+        if (maxQuantity > 0 && quantity.number > maxQuantity) {
+          throw new Error('A quantidade deve ser no máximo ' + maxQuantity + '.');
+        }
+      }
+      comment = quantity.value;
     }
     if (
       normalizeEvidenceType(item.evidenceType) === 'text' &&

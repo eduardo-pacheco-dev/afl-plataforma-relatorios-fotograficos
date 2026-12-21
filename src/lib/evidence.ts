@@ -50,6 +50,14 @@ export const EVIDENCE_TYPES: EvidenceTypeInfo[] = [
     attachmentKind: null,
     description: 'Resposta Sim ou Não registrada no item.',
   },
+  {
+    value: 'quantity',
+    label: 'Quantidade',
+    singular: 'quantidade',
+    plural: 'quantidades',
+    attachmentKind: null,
+    description: 'Valor numérico de quantidade informado no item.',
+  },
 ];
 
 const EVIDENCE_TYPE_MAP = new Map(EVIDENCE_TYPES.map((info) => [info.value, info]));
@@ -100,17 +108,44 @@ export function yesNoAnswerLabel(value: string | undefined): string {
   return 'Sem resposta';
 }
 
+export interface QuantityValue {
+  valid: boolean;
+  value: string;
+  number: number | null;
+}
+
+export function normalizeQuantity(value: string | undefined): QuantityValue {
+  const trimmed = (value || '').trim();
+  if (!trimmed) return { valid: true, value: '', number: null };
+  const normalized = trimmed.replace(',', '.');
+  if (!/^\d+(\.\d+)?$/.test(normalized)) {
+    return { valid: false, value: '', number: null };
+  }
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed) || parsed < 0) {
+    return { valid: false, value: '', number: null };
+  }
+  return { valid: true, value: String(parsed), number: parsed };
+}
+
 export function itemEvidenceCount(
   item: Pick<ChecklistItem, 'evidenceType' | 'attachments' | 'comment'>,
 ): number {
   const type = normalizeEvidenceType(item.evidenceType);
   if (type === 'text') return (item.comment || '').trim().length;
   if (type === 'yesno') return normalizeYesNoAnswer(item.comment) ? 1 : 0;
+  if (type === 'quantity') return normalizeQuantity(item.comment).number ?? 0;
   return countEvidenceAttachments(item.attachments, type);
 }
 
 export function evidenceLimitText(type: EvidenceType | undefined, min: number, max: number): string {
   const info = getEvidenceTypeInfo(type);
+  if (normalizeEvidenceType(type) === 'quantity') {
+    const parts: string[] = [];
+    if (min > 0) parts.push(`mín. ${min}`);
+    if (max > 0) parts.push(`máx. ${max}`);
+    return parts.join(' · ');
+  }
   const parts: string[] = [];
   if (min > 0) parts.push(`mín. ${min} ${min === 1 ? info.singular : info.plural}`);
   if (max > 0) parts.push(`máx. ${max} ${max === 1 ? info.singular : info.plural}`);
@@ -131,6 +166,19 @@ export function evidenceRequirementError(
 
   if (type === 'yesno' && count === 0) {
     return `${prefix} exige uma resposta Sim ou Não ${suffix}`;
+  }
+  if (type === 'quantity') {
+    const quantity = normalizeQuantity(item.comment);
+    if (quantity.number === null) {
+      return `${prefix} exige uma quantidade ${suffix}`;
+    }
+    if (min > 0 && quantity.number < min) {
+      return `${prefix} exige uma quantidade mínima de ${min} ${suffix}`;
+    }
+    if (max > 0 && quantity.number > max) {
+      return `${prefix} permite uma quantidade máxima de ${max} ${suffix}`;
+    }
+    return null;
   }
   if (min > 0 && count < min) {
     return `${prefix} exige no mínimo ${min} ${min === 1 ? info.singular : info.plural} ${suffix}`;

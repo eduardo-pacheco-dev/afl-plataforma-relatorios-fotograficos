@@ -67,12 +67,14 @@ function emptyItem(section = 'Geral'): DraftItem {
   };
 }
 
-function parseCount(value: string): number | null {
+function parseCount(value: string, allowDecimal = false): number | null {
   const trimmed = value.trim();
   if (!trimmed) return 0;
-  if (!/^\d+$/.test(trimmed)) return null;
-  const parsed = Number(trimmed);
-  return Number.isSafeInteger(parsed) ? parsed : null;
+  const normalized = allowDecimal ? trimmed.replace(',', '.') : trimmed;
+  if (!(allowDecimal ? /^\d+(\.\d+)?$/ : /^\d+$/).test(normalized)) return null;
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed) || parsed < 0) return null;
+  return Number.isSafeInteger(parsed) || allowDecimal ? parsed : null;
 }
 
 export function TemplateEditorPage() {
@@ -201,8 +203,8 @@ export function TemplateEditorPage() {
 
     const parsedLimits = items.map((item) => ({
       key: item.key,
-      minCount: parseCount(item.minCount),
-      maxCount: parseCount(item.maxCount),
+      minCount: parseCount(item.minCount, item.evidenceType === 'quantity'),
+      maxCount: parseCount(item.maxCount, item.evidenceType === 'quantity'),
     }));
     if (parsedLimits.some((limit) => limit.minCount === null || limit.maxCount === null)) {
       setFormError('As quantidades mínima e máxima devem ser números inteiros maiores ou iguais a zero.');
@@ -379,14 +381,18 @@ export function TemplateEditorPage() {
                     )}
                     {(parseCount(item.minCount) ?? 0) > 0 && (
                       <Tag type="blue" size="sm">
-                        Mín. {parseCount(item.minCount)}{' '}
-                        {evidenceUnit(item.evidenceType, parseCount(item.minCount) ?? 1)}
+                        Mín. {parseCount(item.minCount)}
+                        {item.evidenceType === 'quantity'
+                          ? ''
+                          : ` ${evidenceUnit(item.evidenceType, parseCount(item.minCount) ?? 1)}`}
                       </Tag>
                     )}
                     {(parseCount(item.maxCount) ?? 0) > 0 && (
                       <Tag type="teal" size="sm">
-                        Máx. {parseCount(item.maxCount)}{' '}
-                        {evidenceUnit(item.evidenceType, parseCount(item.maxCount) ?? 1)}
+                        Máx. {parseCount(item.maxCount)}
+                        {item.evidenceType === 'quantity'
+                          ? ''
+                          : ` ${evidenceUnit(item.evidenceType, parseCount(item.maxCount) ?? 1)}`}
                       </Tag>
                     )}
                     <div className="editor-item-actions">
@@ -478,20 +484,28 @@ export function TemplateEditorPage() {
                       <>
                         <TextInput
                           id={`min-count-${item.key}`}
-                          labelText={`Mínimo de ${getEvidenceTypeInfo(item.evidenceType).plural} (0 = não exigir)`}
+                          labelText={
+                            item.evidenceType === 'quantity'
+                              ? 'Quantidade mínima (0 = não exigir)'
+                              : `Mínimo de ${getEvidenceTypeInfo(item.evidenceType).plural} (0 = não exigir)`
+                          }
                           type="number"
                           min={0}
-                          step={1}
+                          step={item.evidenceType === 'quantity' ? 'any' : 1}
                           placeholder="0"
                           value={item.minCount}
                           onChange={(event) => updateItem(item.key, { minCount: event.target.value })}
                         />
                         <TextInput
                           id={`max-count-${item.key}`}
-                          labelText={`Máximo de ${getEvidenceTypeInfo(item.evidenceType).plural} (0 = sem limite)`}
+                          labelText={
+                            item.evidenceType === 'quantity'
+                              ? 'Quantidade máxima (0 = sem limite)'
+                              : `Máximo de ${getEvidenceTypeInfo(item.evidenceType).plural} (0 = sem limite)`
+                          }
                           type="number"
                           min={0}
-                          step={1}
+                          step={item.evidenceType === 'quantity' ? 'any' : 1}
                           placeholder="0"
                           value={item.maxCount}
                           onChange={(event) => updateItem(item.key, { maxCount: event.target.value })}

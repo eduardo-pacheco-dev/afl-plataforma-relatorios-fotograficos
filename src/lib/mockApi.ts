@@ -25,6 +25,7 @@ import {
   getEvidenceTypeInfo,
   itemEvidenceCount,
   normalizeEvidenceType,
+  normalizeQuantity,
   normalizeYesNoAnswer,
 } from './evidence';
 
@@ -691,6 +692,23 @@ export const mockApi: ChecklistApi = {
         throw new Error('Resposta inválida. Use Sim ou Não.');
       }
       nextComment = normalizeYesNoAnswer(nextComment);
+    }
+    if (normalizeEvidenceType(item.evidenceType) === 'quantity') {
+      const quantity = normalizeQuantity(nextComment);
+      if (!quantity.valid) {
+        throw new Error('Informe uma quantidade numérica maior ou igual a zero.');
+      }
+      if (quantity.number !== null) {
+        const min = item.minCount ?? 0;
+        const max = item.maxCount ?? 0;
+        if (min > 0 && quantity.number < min) {
+          throw new Error(`A quantidade deve ser no mínimo ${min}.`);
+        }
+        if (max > 0 && quantity.number > max) {
+          throw new Error(`A quantidade deve ser no máximo ${max}.`);
+        }
+      }
+      nextComment = quantity.value;
     }
     if (
       normalizeEvidenceType(item.evidenceType) === 'text' &&

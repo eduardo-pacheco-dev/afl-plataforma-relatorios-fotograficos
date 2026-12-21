@@ -1010,6 +1010,27 @@ button {
   color: var(--cds-text-secondary, #525252);
 }
 
+.quantity-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--app-border, #e0e0e0);
+  background: var(--app-surface, #fff);
+}
+
+.quantity-evidence .cds--form-item {
+  flex: 1 1 12rem;
+  min-width: 10rem;
+  margin-bottom: 0;
+}
+
+.quantity-evidence > .yesno-evidence-label,
+.quantity-evidence > .cds--tag {
+  align-self: center;
+}
+
 .editor-heading-actions {
   display: flex;
   flex-wrap: wrap;
