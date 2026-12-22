@@ -51,6 +51,7 @@ var HEADERS = {
     'end',
     'endId',
     'linkKey',
+    'fieldToken',
   ],
   ChecklistItems: [
     'id',
@@ -114,7 +115,7 @@ function doGet(e) {
 
   // Sem action: entrega o aplicativo React (build embutido em Index.html).
   if (!params.action) {
-    return renderApp();
+    return renderApp(params);
   }
 
   if (params.action === 'health') {
@@ -151,7 +152,15 @@ function doGet(e) {
   }
 
   // Somente leituras são permitidas via GET (útil para testar no navegador).
-  var readActions = ['listTemplates', 'getTemplate', 'listChecklists', 'getChecklist', 'listHistory', 'getExport'];
+  var readActions = [
+    'listTemplates',
+    'getTemplate',
+    'listChecklists',
+    'getChecklist',
+    'listHistory',
+    'getExport',
+    'getFieldUpload',
+  ];
   if (readActions.indexOf(params.action) === -1) {
     return jsonOut({ ok: false, error: 'Ação não permitida via GET. Use POST.' });
   }
@@ -185,9 +194,16 @@ function doPost(e) {
 /**
  * Entrega o frontend compilado (npm run build:gas) como página do Web App.
  */
-function renderApp() {
+function renderApp(params) {
   try {
-    return HtmlService.createTemplateFromFile('Index')
+    var requestParams = params || {};
+    var boot = {
+      campo: toText(requestParams.campo),
+      exportacao: toText(requestParams.exportacao),
+    };
+    var template = HtmlService.createTemplateFromFile('Index');
+    template.bootJson = JSON.stringify(boot).replace(/</g, '\\u003c');
+    return template
       .evaluate()
       .setTitle('AFL Relatórios Fotográficos')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1')
@@ -260,6 +276,12 @@ function handleAction(payload) {
       return getExportByToken(payload);
     case 'getExportPart':
       return getExportPart(payload);
+    case 'createFieldLink':
+      return createFieldLink(payload);
+    case 'getFieldUpload':
+      return getFieldUploadByToken(payload);
+    case 'uploadFieldAttachment':
+      return uploadFieldAttachment(payload);
     case 'completeChecklist':
       return completeChecklist(payload);
     case 'reopenChecklist':
@@ -1277,6 +1299,7 @@ function createChecklist(payload) {
       end: end,
       endId: endId,
       linkKey: linkKey,
+      fieldToken: uid().replace(/-/g, ''),
       createdAt: now,
       updatedAt: now,
       completedAt: '',
@@ -1644,6 +1667,215 @@ function deleteAttachment(payload) {
   return getChecklistById(checklistId);
 }
 
+function findChecklistByFieldToken(token) {
+  var normalized = toText(token);
+  if (!normalized) return null;
+  var row = readObjects(SHEETS.checklists).filter(function (entry) {
+    return toText(entry.fieldToken) === normalized;
+  })[0];
+  if (!row) return null;
+  return getChecklistById(toText(row.id));
+}
+
+function mapFieldAttachment(attachment) {
+  return {
+    id: toText(attachment.id),
+    fileName: toText(attachment.fileName),
+    mimeType: toText(attachment.mimeType) || 'application/octet-stream',
+    size: toNumber(attachment.size, 0),
+    driveFileId: toText(attachment.driveFileId),
+    driveUrl: toText(attachment.driveUrl),
+    kind: toText(attachment.kind) || 'file',
+    createdAt: toText(attachment.createdAt),
+    uploadedBy: toText(attachment.uploadedBy),
+  };
+}
+
+function buildFieldUpload(checklist, token) {
+  return {
+    token: token,
+    checklist: {
+      title: checklist.title,
+      client: checklist.client,
+      aflCode: checklist.aflCode,
+      oc: checklist.oc,
+      siteId: checklist.siteId,
+      endId: checklist.endId,
+      templateName: checklist.templateName,
+      assignee: checklist.assignee,
+      status: checklist.status,
+      revision: normalizeRevision(checklist.revision),
+      isMicrowave: checklist.isMicrowave,
+      end: checklist.end,
+      linkKey: checklist.linkKey,
+      completedAt: checklist.completedAt,
+      updatedAt: checklist.updatedAt,
+    },
+    items: checklist.items
+      .filter(function (item) {
+        return Boolean(evidenceInfo(item.evidenceType).kind);
+      })
+      .map(function (item) {
+        return {
+          id: item.id,
+          section: item.section,
+          title: item.title,
+          description: item.description,
+          order: item.order,
+          required: item.required,
+          evidenceType: normalizeEvidenceType(item.evidenceType),
+          minCount: toNumber(item.minCount, 0),
+          maxCount: toNumber(item.maxCount, 0),
+          status: item.status,
+          attachments: (item.attachments || []).map(mapFieldAttachment),
+        };
+      })
+      .sort(sortByOrder),
+  };
+}
+
+function createFieldLink(payload) {
+  return withLock(function () {
+    var id = toText(payload.id || payload.checklistId);
+    var checklist = getChecklistById(id);
+    if (!checklist) throw new Error('Relatório não encontrado.');
+
+    var row = readObjects(SHEETS.checklists).filter(function (entry) {
+      return toText(entry.id) === id;
+    })[0];
+    var token = row ? toText(row.fieldToken) : '';
+    var now = nowIso();
+    if (!token) {
+      token = uid().replace(/-/g, '');
+      updateRecord(SHEETS.checklists, id, { fieldToken: token });
+      logHistory(actorName(payload.actor), 'checklist.field_link_created', 'checklist', id, checklist.title, {});
+    }
+
+    var baseUrl = getWebAppBaseUrl();
+    return {
+      token: token,
+      pageUrl: baseUrl ? baseUrl + '?campo=' + encodeURIComponent(token) : '',
+      createdAt: now,
+    };
+  });
+}
+
+function getFieldUploadByToken(payload) {
+  var token = toText(payload.token || payload.id);
+  if (!token) return null;
+  var checklist = findChecklistByFieldToken(token);
+  if (!checklist) return null;
+  return buildFieldUpload(checklist, token);
+}
+
+function uploadFieldAttachment(payload) {
+  return withLock(function () {
+    var token = toText(payload.token);
+    if (!token) throw new Error('Link de campo inválido.');
+    var checklist = findChecklistByFieldToken(token);
+    if (!checklist) throw new Error('Link de campo inválido ou expirado.');
+    if (checklist.status === 'concluido') {
+      throw new Error('Relatório concluído: não é possível enviar novos arquivos.');
+    }
+
+    var itemId = toText(payload.itemId);
+    if (!itemId) throw new Error('Selecione o item do relatório.');
+    var item = checklist.items.filter(function (entry) {
+      return entry.id === itemId;
+    })[0];
+    if (!item) throw new Error('Item não encontrado.');
+
+    var evidenceType = normalizeEvidenceType(item.evidenceType);
+    var info = evidenceInfo(evidenceType);
+    if (!info.kind) throw new Error('Este item não aceita anexos.');
+
+    var base64 = String(payload.dataBase64 || '');
+    var commaIndex = base64.indexOf(',');
+    if (commaIndex !== -1) base64 = base64.slice(commaIndex + 1);
+    if (!base64) throw new Error('Arquivo vazio ou inválido.');
+
+    var declaredSize = toNumber(payload.size, 0);
+    if (declaredSize > MAX_ATTACHMENT_BYTES) {
+      throw new Error('Cada anexo pode ter no máximo 20 MB.');
+    }
+
+    var bytes;
+    try {
+      bytes = Utilities.base64Decode(base64);
+    } catch (error) {
+      throw new Error('Não foi possível decodificar o arquivo enviado.');
+    }
+    if (bytes.length === 0) throw new Error('Arquivo vazio ou inválido.');
+    if (bytes.length > MAX_ATTACHMENT_BYTES) {
+      throw new Error('Cada anexo pode ter no máximo 20 MB.');
+    }
+
+    var fileName = sanitizeFileName(payload.fileName);
+    var rawMime = toText(payload.mimeType) || 'application/octet-stream';
+    var kind = attachmentKind(rawMime);
+    if (kind !== info.kind) {
+      throw new Error('Este item aceita apenas ' + info.plural + '.');
+    }
+    var maxCount = toNumber(item.maxCount, 0);
+    if (maxCount > 0 && countEvidenceAttachments(item.attachments, evidenceType) >= maxCount) {
+      throw new Error(
+        'Este item permite no máximo ' + maxCount + ' ' + evidenceUnit(evidenceType, maxCount) + '.',
+      );
+    }
+
+    var rawActor = toText(payload.actor);
+    var actor = (rawActor || 'Técnico em campo').slice(0, 120);
+    var now = nowIso();
+    var folder;
+    try {
+      folder = getItemAttachmentFolder(checklist, item);
+    } catch (error) {
+      throw driveAccessError(error);
+    }
+
+    var file;
+    try {
+      file = folder.createFile(Utilities.newBlob(bytes, rawMime, fileName));
+      shareAttachment(file);
+    } catch (error) {
+      throw driveAccessError(error);
+    }
+
+    try {
+      appendRecord(SHEETS.attachments, {
+        id: uid(),
+        checklistId: checklist.id,
+        itemId: item.id,
+        fileName: fileName,
+        mimeType: rawMime,
+        size: bytes.length,
+        driveFileId: file.getId(),
+        driveUrl: file.getUrl(),
+        kind: kind,
+        createdAt: now,
+        uploadedBy: actor,
+      });
+      updateRecord(SHEETS.checklists, checklist.id, { updatedAt: now });
+      logHistory(actor, 'checklist.attachment_added', 'checklist', checklist.id, checklist.title, {
+        itemTitle: item.title,
+        fileName: fileName,
+        kind: kind,
+        size: bytes.length,
+        source: 'field',
+      });
+    } catch (error) {
+      try {
+        file.setTrashed(true);
+      } catch (ignored) {
+        // Arquivo pode ficar órfão se a limpeza falhar.
+      }
+      throw error;
+    }
+
+    return buildFieldUpload(getChecklistById(checklist.id), token);
+  });
+}
+
 function exportChecklist(payload) {
   var id = toText(payload.id);
   var checklist = getChecklistById(id);
@@ -1902,7 +2134,7 @@ function exportChecklist(payload) {
   };
 
   var token = uid().replace(/-/g, '');
-  var pageUrl = getWebAppBaseUrl() + '#/export/' + token;
+  var pageUrl = getWebAppBaseUrl() + '?exportacao=' + encodeURIComponent(token);
 
   // Até 40 MB: um único ZIP (respeitando o limite de blob do Apps Script).
   if (totalBytes <= MAX_EXPORT_PART_BYTES) {

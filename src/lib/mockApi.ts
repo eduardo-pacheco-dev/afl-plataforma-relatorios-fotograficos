@@ -1,5 +1,6 @@
 import { zipSync } from 'fflate';
 import type {
+  Attachment,
   Checklist,
   ChecklistApi,
   ChecklistExport,
@@ -10,8 +11,11 @@ import type {
   CommentInput,
   DeleteAttachmentInput,
   ExportPartResult,
+  FieldAttachmentInput,
+  FieldLinkResult,
   HistoryEntry,
   PublicExport,
+  PublicFieldUpload,
   ReviewInput,
   Template,
   TemplateInput,
@@ -34,8 +38,15 @@ import {
 
 const STORAGE_KEY = 'afl-docs-checklist:demo:v4';
 const EXPORTS_STORAGE_KEY = 'afl-docs-checklist:demo:exports:v1';
+const FIELD_LINKS_STORAGE_KEY = 'afl-docs-checklist:demo:field-links:v1';
 const DEFAULT_ACTOR = 'Equipe QA';
 const MAX_DEMO_ATTACHMENT_BYTES = 2 * 1024 * 1024;
+
+interface StoredFieldLink {
+  token: string;
+  checklistId: string;
+  createdAt: string;
+}
 
 interface DemoData {
   templates: Template[];
@@ -528,6 +539,62 @@ function persistExports(exports: StoredExport[]): void {
   window.localStorage.setItem(EXPORTS_STORAGE_KEY, JSON.stringify(exports));
 }
 
+function loadFieldLinks(): StoredFieldLink[] {
+  try {
+    const raw = window.localStorage.getItem(FIELD_LINKS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) return parsed as StoredFieldLink[];
+    }
+  } catch {
+    // Dados de links de campo inválidos são ignorados.
+  }
+  return [];
+}
+
+function persistFieldLinks(links: StoredFieldLink[]): void {
+  window.localStorage.setItem(FIELD_LINKS_STORAGE_KEY, JSON.stringify(links));
+}
+
+function toFieldUpload(token: string, checklist: Checklist): PublicFieldUpload {
+  return {
+    token,
+    checklist: {
+      title: checklist.title,
+      client: checklist.client,
+      aflCode: checklist.aflCode,
+      oc: checklist.oc,
+      siteId: checklist.siteId,
+      endId: checklist.endId,
+      templateName: checklist.templateName,
+      assignee: checklist.assignee,
+      status: checklist.status,
+      revision: normalizeRevision(checklist.revision),
+      isMicrowave: checklist.isMicrowave,
+      end: checklist.end,
+      linkKey: checklist.linkKey,
+      completedAt: checklist.completedAt,
+      updatedAt: checklist.updatedAt,
+    },
+    items: checklist.items
+      .filter((item) => evidenceAttachmentKind(normalizeEvidenceType(item.evidenceType)) !== null)
+      .sort((a, b) => a.order - b.order)
+      .map((item) => ({
+        id: item.id,
+        section: item.section,
+        title: item.title,
+        description: item.description,
+        order: item.order,
+        required: item.required,
+        evidenceType: normalizeEvidenceType(item.evidenceType),
+        minCount: item.minCount ?? 0,
+        maxCount: item.maxCount ?? 0,
+        status: item.status,
+        attachments: (item.attachments || []).map((attachment) => ({ ...attachment })),
+      })),
+  };
+}
+
 function clone<T>(value: T): T {
   return structuredClone(value);
 }
@@ -917,6 +984,15 @@ export const mockApi: ChecklistApi = {
     };
 
     data.checklists.push(checklist);
+    const links = loadFieldLinks();
+    if (!links.some((entry) => entry.checklistId === checklist.id)) {
+      links.push({
+        token: uid().replace(/-/g, ''),
+        checklistId: checklist.id,
+        createdAt: now,
+      });
+      persistFieldLinks(links);
+    }
     history(data, {
       actor: input.actor || DEFAULT_ACTOR,
       action: 'checklist.created',
@@ -1440,7 +1516,7 @@ export const mockApi: ChecklistApi = {
       createdAt,
       attachmentCount,
       token,
-      pageUrl: `${window.location.origin}${window.location.pathname}#/export/${token}`,
+      pageUrl: `${window.location.origin}${window.location.pathname}?exportacao=${encodeURIComponent(token)}`,
       mode: 'zip',
       parts: [],
     } satisfies ChecklistExport;
@@ -1623,6 +1699,126 @@ export const mockApi: ChecklistApi = {
     throw new Error('Exportação em partes está disponível apenas no Apps Script.');
   },
 
+  async createFieldLink(id, actor): Promise<FieldLinkResult> {
+    await wait();
+    const data = load();
+    const checklist = data.checklists.find((item) => item.id === id);
+    if (!checklist) throw new Error('Relatório não encontrado.');
+    const links = loadFieldLinks();
+    let link = links.find((entry) => entry.checklistId === id);
+    if (!link) {
+      link = {
+        token: uid().replace(/-/g, ''),
+        checklistId: id,
+        createdAt: new Date().toISOString(),
+      };
+      links.push(link);
+      persistFieldLinks(links);
+      history(data, {
+        actor: actor || DEFAULT_ACTOR,
+        action: 'checklist.field_link_created',
+        entityType: 'checklist',
+        entityId: id,
+        entityName: checklist.title,
+        details: {},
+      });
+      persist(data);
+    }
+    const base = `${window.location.origin}${window.location.pathname}`;
+    return {
+      token: link.token,
+      pageUrl: `${base}?campo=${encodeURIComponent(link.token)}`,
+      createdAt: link.createdAt,
+    };
+  },
+
+  async getFieldUpload(token): Promise<PublicFieldUpload | null> {
+    await wait();
+    const link = loadFieldLinks().find((entry) => entry.token === token);
+    if (!link) return null;
+    const data = load();
+    const checklist = data.checklists.find((entry) => entry.id === link.checklistId);
+    if (!checklist) return null;
+    return clone(toFieldUpload(token, checklist));
+  },
+
+  async uploadFieldAttachment(input: FieldAttachmentInput): Promise<PublicFieldUpload> {
+    await wait();
+    const link = loadFieldLinks().find((entry) => entry.token === input.token);
+    if (!link) throw new Error('Link de campo inválido ou expirado.');
+    const data = load();
+    const checklist = data.checklists.find((entry) => entry.id === link.checklistId);
+    if (!checklist) throw new Error('Relatório não encontrado.');
+    if (checklist.status === 'concluido') {
+      throw new Error('Relatório concluído: não é possível enviar novos arquivos.');
+    }
+    const item = checklist.items.find((entry) => entry.id === input.itemId);
+    if (!item) throw new Error('Item não encontrado.');
+    const evidenceType = normalizeEvidenceType(item.evidenceType);
+    const expectedKind = evidenceAttachmentKind(evidenceType);
+    if (!expectedKind) throw new Error('Este item não aceita anexos.');
+    if (!input.fileName.trim()) throw new Error('Selecione um arquivo.');
+    if (!input.dataBase64) throw new Error('Arquivo vazio ou inválido.');
+    if (input.size > MAX_DEMO_ATTACHMENT_BYTES) {
+      throw new Error('No modo demonstração, cada arquivo pode ter no máximo 2 MB.');
+    }
+    const mimeType = input.mimeType || 'application/octet-stream';
+    const kind = mimeType.startsWith('image/')
+      ? 'image'
+      : mimeType.startsWith('video/')
+        ? 'video'
+        : 'file';
+    if (kind !== expectedKind) {
+      throw new Error(`Este item aceita apenas ${getEvidenceTypeInfo(evidenceType).plural}.`);
+    }
+    const maxCount = item.maxCount ?? 0;
+    const evidenceCount = countEvidenceAttachments(item.attachments, evidenceType);
+    if (maxCount > 0 && evidenceCount >= maxCount) {
+      throw new Error(
+        `Este item permite no máximo ${maxCount} ${evidenceUnit(evidenceType, maxCount)}.`,
+      );
+    }
+
+    const now = new Date().toISOString();
+    const dataUrl = `data:${mimeType};base64,${input.dataBase64}`;
+    const thumbnailDataUrl =
+      kind === 'image' && mimeType !== 'image/svg+xml'
+        ? await createImageThumbnail(dataUrl)
+        : undefined;
+    const actor = (input.actor || '').trim().slice(0, 120) || 'Técnico em campo';
+    const attachment: Attachment = {
+      id: uid(),
+      fileName: input.fileName.trim(),
+      mimeType,
+      size: Number(input.size) || 0,
+      driveFileId: '',
+      driveUrl: '',
+      kind,
+      createdAt: now,
+      uploadedBy: actor,
+      dataUrl,
+      thumbnailDataUrl,
+    };
+    item.attachments = [...(item.attachments || []), attachment];
+    checklist.updatedAt = now;
+    history(data, {
+      actor,
+      action: 'checklist.attachment_added',
+      entityType: 'checklist',
+      entityId: checklist.id,
+      entityName: checklist.title,
+      details: {
+        itemTitle: item.title,
+        fileName: attachment.fileName,
+        kind: attachment.kind,
+        size: attachment.size,
+        source: 'field',
+      },
+    });
+    persist(data);
+    return clone(toFieldUpload(input.token, checklist));
+  },
+
   async completeChecklist(id, actor) {
     await wait();
     const data = load();
@@ -1685,6 +1881,7 @@ export const mockApi: ChecklistApi = {
     const checklist = data.checklists.find((item) => item.id === id);
     if (!checklist) throw new Error('Relatório não encontrado.');
     data.checklists = data.checklists.filter((item) => item.id !== id);
+    persistFieldLinks(loadFieldLinks().filter((entry) => entry.checklistId !== id));
     history(data, {
       actor: actor || DEFAULT_ACTOR,
       action: 'checklist.deleted',

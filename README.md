@@ -17,6 +17,7 @@ Aplicação de relatórios com templates reutilizáveis, aprovação/reprovaçã
 - **Exportação ao concluir**: gera um ZIP (ou partes ZIP de até 40 MB para exportações grandes) com todos os anexos, `resumo.csv` e `checklist.json`, salvo no Drive, com uma **página externa de download** e link compartilhável.
 - **Exportação em PDF**: botão **Exportar PDF** gera um PDF no modelo FAM (cabeçalho “Relatório Instalação” com OC, SiteID, END ID e Versão/Revisão, instruções e recomendações, itens numerados em grade de duas colunas com fotos/evidências) salvo no Drive, com link para download, disponível a qualquer momento.
 - **Exportação em XLSX**: botão **Exportar XLSX** gera uma planilha no formato do modelo (cabeçalho, instruções, itens em duas colunas com fotos inseridas) salva no Drive, com link para download.
+- **Página externa para o técnico em campo**: cada relatório tem um **único link externo fixo** (`?campo=<token>`), gerado automaticamente na criação do relatório e reutilizado em toda a sua vida (inclusive após reaberturas e novas revisões). O menu do relatório abre o link para copiar/compartilhar. Sem acessar o restante do sistema, o técnico informa o nome, vê os itens que aceitam arquivos (fotos, vídeos e documentos), tira fotos ou escolhe arquivos do celular/computador e envia direto para o Drive na pasta do item, respeitando tipo de evidência, quantidade máxima e limite de 20 MB por arquivo. O envio é bloqueado quando o relatório está concluído e cada arquivo entra no histórico como anexo do item.
 - **Template padrão “Relatório de Microwave - Padrão”**: inclui as seções e os 92 itens numerados do modelo FAM (Informações Gerais, Fotos Antes da Instalação e Fotos Depois da Instalação), com evidência do tipo Foto (mínimo 1).
 - **Aprovação e reprovação** de cada item; a reprovação exige um motivo e a aprovação exige respeitar a evidência mínima definida no template.
 - **Evidências por tipo**: itens de foto aceitam apenas imagens, de vídeo apenas vídeos, de documento apenas arquivos (não foto/vídeo), de texto usam o campo de evidência textual (com mínimo/máximo em caracteres), de **Sim ou Não** exigem a escolha de uma resposta e de **Quantidade** aceitam um valor numérico (com mínimo/máximo opcionais de valor) antes da aprovação. O upload é bloqueado ao atingir o máximo definido.
@@ -156,7 +157,7 @@ Sem essas variáveis, o Vite local usa o modo demonstração.
 | --- | --- |
 | `Templates` | `id`, `name`, `description`, `category`, `createdAt`, `updatedAt` |
 | `TemplateItems` | `id`, `templateId`, `section`, `title`, `description`, `required`, `order`, `evidenceType`, `minCount`, `maxCount` |
-| `Checklists` | `id`, `templateId`, `templateName`, `title`, `client`, `aflCode`, `oc`, `siteId`, `assignee`, `notes`, `status`, `createdAt`, `updatedAt`, `completedAt`, `revision`, `isMicrowave`, `end`, `endId`, `linkKey` |
+| `Checklists` | `id`, `templateId`, `templateName`, `title`, `client`, `aflCode`, `oc`, `siteId`, `assignee`, `notes`, `status`, `createdAt`, `updatedAt`, `completedAt`, `revision`, `isMicrowave`, `end`, `endId`, `linkKey`, `fieldToken` |
 | `ChecklistItems` | `id`, `checklistId`, `templateItemId`, `section`, `title`, `description`, `required`, `order`, `status`, `reason`, `reviewedBy`, `reviewedAt`, `evidenceType`, `minCount`, `maxCount` |
 | `Attachments` | `id`, `checklistId`, `itemId` (vazio para anexos gerais), `fileName`, `mimeType`, `size`, `driveFileId`, `driveUrl`, `kind`, `createdAt`, `uploadedBy` |
 | `Exports` | `token`, `checklistId`, `checklistTitle`, `fileName`, `driveFileId`, `driveUrl`, `downloadUrl`, `size`, `attachmentCount`, `itemCount`, `createdAt`, `summary` (JSON), `mode`, `partCount`, `parts` (JSON), `manifestFileId`, `exportFolderId` |
@@ -179,7 +180,7 @@ Status de item: `pendente`, `aprovado` ou `reprovado`.
 - Ao exportar um relatório concluído, o ZIP é salvo na subpasta **Exportacoes** do relatório. Exportações de até 40 MB geram um único ZIP; acima disso, são divididas em partes ZIP de até 40 MB, somando no máximo **700 MB** de anexos.
 - Cada exportação gera um arquivo/parte com data/hora, preservando links anteriores.
 - O ZIP é compartilhado como **qualquer pessoa com o link** (com fallback para domínio), para que o link externo funcione fora da organização. Trate o link como público.
-- Cada exportação gera um token salvo na aba `Exports`, usado pela página externa `#/export/<token>`.
+- Cada exportação gera um token salvo na aba `Exports`, usado pela página externa `?exportacao=<token>`.
 - A página externa mostra o resumo do relatório, os itens e os botões de download do ZIP e abertura no Drive. Ela usa o mesmo acesso do Web App; se a implantação exigir login, os visitantes precisarão de uma conta Google.
 - A exportação inclui os anexos dos itens, os anexos gerais do relatório na pasta `00 - Anexos do relatório`, `resumo.csv` e `checklist.json`. O limite é de **700 MB** de anexos por exportação, em partes de até 40 MB. A planilha guarda apenas os metadados.
 - Fotos usam uma miniatura comprimida de até 160 px na listagem de anexos; a imagem original é carregada apenas no preview.
@@ -213,6 +214,9 @@ As mesmas ações são usadas internamente pelo `google.script.run` e ficam disp
 | `exportChecklist` | `id` |
 | `getExport` | `token` |
 | `getExportPart` | `token`, `part` |
+| `createFieldLink` | `id`, `actor?` |
+| `getFieldUpload` | `token` |
+| `uploadFieldAttachment` | `token`, `itemId`, `fileName`, `mimeType`, `size`, `dataBase64`, `actor?` |
 | `completeChecklist` | `id` |
 | `reopenChecklist` | `id` |
 | `deleteChecklist` | `id` |
@@ -223,7 +227,7 @@ Ações de leitura também aceitam `GET` com query string (úteis para diagnóst
 ### Eventos do histórico
 
 - `template.created`, `template.updated`, `template.deleted`
-- `checklist.created`, `checklist.updated`, `checklist.item_reviewed`, `checklist.attachment_added`, `checklist.attachment_removed`, `checklist.completed`, `checklist.exported`, `checklist.reopened`, `checklist.deleted`
+- `checklist.created`, `checklist.updated`, `checklist.item_reviewed`, `checklist.attachment_added`, `checklist.attachment_removed`, `checklist.completed`, `checklist.exported`, `checklist.pdf_exported`, `checklist.xlsx_exported`, `checklist.field_link_created`, `checklist.reopened`, `checklist.deleted`
 
 O autor é o nome configurado no ícone de usuário no cabeçalho. Ele fica salvo no navegador (`localStorage`) e é enviado em todas as escritas.
 
@@ -256,6 +260,7 @@ O autor é o nome configurado no ícone de usuário no cabeçalho. Ele fica salv
 
 - O acesso é controlado pela implantação do Web App. Use **qualquer pessoa com conta Google** ou **domínio** para não expor a página anonimamente.
 - A página externa de exportação usa o mesmo controle de acesso do Web App. Para downloads sem exigir login, seria necessário configurar uma implantação pública separada, com os devidos cuidados de segurança.
+- A página de campo (`?campo=<token>`) também é servida pelo mesmo Web App. O token vai na query string (e não no hash `#/...`) e é injetado pelo `doGet` no HTML (`window.__AFL_BOOT__`), pois o Apps Script pode redirecionar/executar o app em um iframe sem repassar a URL original ao JavaScript; o formato antigo `#/campo/<token>` continua aceito. Se a implantação exigir conta Google, o técnico precisará estar autenticado; para acesso anônimo, publique uma implantação com acesso "qualquer pessoa" (inclusive sem login), ciente de que o token do link é a única credencial. O token só permite consultar a identificação do relatório, listar itens com anexos e enviar arquivos para os itens; não permite editar, avaliar, excluir nem baixar dados de outros relatórios. O envio é bloqueado quando o relatório está concluído.
 - Os links de exportação usam tokens aleatórios; sem o token não é possível localizar a página.
 - No build publicado no Apps Script não é necessário definir `VITE_API_URL` nem `VITE_API_TOKEN`; o app usa `google.script.run`. Evite embutir o token no bundle de produção.
 - O nome do autor é declarado pelo próprio usuário no cabeçalho. O histórico registra esse valor, mas não verifica a identidade dele; trate-o como identificação operacional, não como assinatura digital.

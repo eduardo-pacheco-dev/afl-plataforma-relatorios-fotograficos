@@ -17,6 +17,7 @@ import type {
   ChecklistXlsxExport,
   CommentInput,
   DeleteAttachmentInput,
+  FieldLinkResult,
   HistoryEntry,
   ReviewInput,
   Template,
@@ -46,6 +47,7 @@ interface DataContextValue {
   exportChecklist: (id: string) => Promise<ChecklistExport>;
   exportChecklistPdf: (id: string) => Promise<ChecklistPdfExport>;
   exportChecklistXlsx: (id: string) => Promise<ChecklistXlsxExport>;
+  createFieldLink: (id: string) => Promise<FieldLinkResult>;
   completeChecklist: (id: string) => Promise<Checklist>;
   reopenChecklist: (id: string) => Promise<Checklist>;
   deleteChecklist: (id: string) => Promise<void>;
@@ -217,6 +219,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [actor, refreshHistory],
   );
 
+  const createFieldLink = useCallback(
+    async (id: string) => {
+      const result = await api.createFieldLink(id, actor);
+      await refreshHistory();
+      return result;
+    },
+    [actor, refreshHistory],
+  );
+
   const completeChecklist = useCallback(
     async (id: string) => {
       const updated = await api.completeChecklist(id, actor);
@@ -271,6 +282,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       exportChecklist,
       exportChecklistPdf,
       exportChecklistXlsx,
+      createFieldLink,
       completeChecklist,
       reopenChecklist,
       deleteChecklist,
@@ -297,6 +309,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       exportChecklist,
       exportChecklistPdf,
       exportChecklistXlsx,
+      createFieldLink,
       completeChecklist,
       reopenChecklist,
       deleteChecklist,

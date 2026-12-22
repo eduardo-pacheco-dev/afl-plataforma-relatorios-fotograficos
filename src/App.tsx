@@ -9,12 +9,54 @@ import { TemplatesPage } from './pages/TemplatesPage';
 import { TemplateEditorPage } from './pages/TemplateEditorPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { PublicExportPage } from './pages/PublicExportPage';
+import { FieldUploadPage } from './pages/FieldUploadPage';
+
+function readQueryValue(name: string): string {
+  try {
+    return (new URLSearchParams(window.location.search).get(name) || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+function readReferrerValue(name: string): string {
+  try {
+    const referrer = document.referrer;
+    if (!referrer) return '';
+    return (new URL(referrer).searchParams.get(name) || '').trim();
+  } catch {
+    return '';
+  }
+}
 
 export default function App() {
+  const boot = window.__AFL_BOOT__ || {};
+  const queryFieldToken =
+    (boot.campo || '').trim() ||
+    readQueryValue('campo') ||
+    readReferrerValue('campo');
+  const queryExportToken =
+    (boot.exportacao || '').trim() ||
+    readQueryValue('exportacao') ||
+    readReferrerValue('exportacao');
+
+  if (queryFieldToken || queryExportToken) {
+    return (
+      <HashRouter>
+        {queryFieldToken ? (
+          <FieldUploadPage tokenOverride={queryFieldToken} />
+        ) : (
+          <PublicExportPage tokenOverride={queryExportToken} />
+        )}
+      </HashRouter>
+    );
+  }
+
   return (
     <HashRouter>
       <Routes>
         <Route path="/export/:token" element={<PublicExportPage />} />
+        <Route path="/campo/:token" element={<FieldUploadPage />} />
         <Route
           path="*"
           element={

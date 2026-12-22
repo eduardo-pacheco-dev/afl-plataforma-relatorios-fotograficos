@@ -12,6 +12,10 @@ export interface GoogleScriptRunner {
 
 declare global {
   interface Window {
+    __AFL_BOOT__?: {
+      campo?: string;
+      exportacao?: string;
+    };
     google?: {
       script?: {
         run?: GoogleScriptRunner;

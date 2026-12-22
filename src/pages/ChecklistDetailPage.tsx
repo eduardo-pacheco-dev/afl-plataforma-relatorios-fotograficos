@@ -25,7 +25,7 @@ import {
   WarningAlt,
 } from '@carbon/icons-react';
 import { useNavigate, useParams } from 'react-router-dom';
-import type { ChecklistExport, ChecklistItem, ChecklistPdfExport } from '../types';
+import type { ChecklistExport, ChecklistItem, ChecklistPdfExport, FieldLinkResult } from '../types';
 import { useData } from '../context/DataContext';
 import { useNotifications } from '../context/NotificationContext';
 import { ConfirmModal } from '../components/ConfirmModal';
@@ -70,6 +70,7 @@ export function ChecklistDetailPage() {
     exportChecklist,
     exportChecklistPdf,
     exportChecklistXlsx,
+    createFieldLink,
   } = useData();
   const { notify } = useNotifications();
   const checklist = id ? getChecklist(id) : undefined;
@@ -109,6 +110,9 @@ export function ChecklistDetailPage() {
   const [xlsxExporting, setXlsxExporting] = useState(false);
   const [xlsxResult, setXlsxResult] = useState<ChecklistPdfExport | null>(null);
   const [xlsxError, setXlsxError] = useState<string | null>(null);
+  const [fieldLink, setFieldLink] = useState<FieldLinkResult | null>(null);
+  const [fieldLinkOpen, setFieldLinkOpen] = useState(false);
+  const [fieldLinkLoading, setFieldLinkLoading] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
 
   const summary = (() => {
@@ -495,10 +499,41 @@ export function ChecklistDetailPage() {
     }
   };
 
+  const shareBaseUrl = `${window.location.origin}${window.location.pathname}`;
   const exportPageUrl = exportResult
-    ? exportResult.pageUrl ||
-      `${window.location.href.split('#')[0]}#/export/${exportResult.token}`
+    ? exportResult.pageUrl || `${shareBaseUrl}?exportacao=${encodeURIComponent(exportResult.token)}`
     : '';
+
+  const fieldLinkUrl = fieldLink
+    ? fieldLink.pageUrl || `${shareBaseUrl}?campo=${encodeURIComponent(fieldLink.token)}`
+    : '';
+
+  const openFieldLink = async () => {
+    setFieldLinkLoading(true);
+    setActionError(null);
+    try {
+      const result = await createFieldLink(checklist.id);
+      setFieldLink(result);
+      setFieldLinkOpen(true);
+    } catch (caught) {
+      const message =
+        caught instanceof Error ? caught.message : 'Não foi possível gerar o link de campo.';
+      setActionError(message);
+      notify('error', 'Falha ao gerar link do técnico', message);
+    } finally {
+      setFieldLinkLoading(false);
+    }
+  };
+
+  const copyFieldLink = async () => {
+    if (!fieldLinkUrl) return;
+    try {
+      await navigator.clipboard.writeText(fieldLinkUrl);
+      notify('success', 'Link copiado', 'Envie o link para o técnico em campo.');
+    } catch {
+      notify('error', 'Não foi possível copiar', 'Abra o link e copie manualmente.');
+    }
+  };
 
   return (
     <div className="page">
@@ -548,6 +583,11 @@ export function ChecklistDetailPage() {
             <OverflowMenuItem
               itemText="Exportar TXT (pendências e reprovações)"
               onClick={handleExportTxt}
+            />
+            <OverflowMenuItem
+              itemText={fieldLinkLoading ? 'Carregando link externo…' : 'Link externo do relatório'}
+              disabled={fieldLinkLoading}
+              onClick={() => void openFieldLink()}
             />
             <OverflowMenuItem
               itemText={editOpen ? 'Fechar edição' : 'Editar'}
@@ -1374,6 +1414,47 @@ export function ChecklistDetailPage() {
           mantido para auditoria.
         </p>
       </ConfirmModal>
+
+      <Modal
+        open={fieldLinkOpen && Boolean(fieldLink)}
+        passiveModal
+        modalHeading="Link externo do relatório"
+        modalLabel={checklist.title}
+        onRequestClose={() => setFieldLinkOpen(false)}
+        size="md"
+      >
+        <p className="modal-copy">
+          Este é o <strong>único link externo</strong> deste relatório. Compartilhe-o com o
+          técnico: ele poderá enviar fotos, vídeos e documentos diretamente para os itens, sem
+          precisar de login no sistema. O mesmo link continua valendo após reaberturas e novas
+          revisões.
+        </p>
+        <TextInput
+          id="field-share-link"
+          labelText="Link externo"
+          value={fieldLinkUrl}
+          readOnly
+          onClick={(event) => (event.target as HTMLInputElement).select()}
+        />
+        <div className="field-link-actions">
+          <Button kind="primary" renderIcon={Copy} onClick={() => void copyFieldLink()}>
+            Copiar link
+          </Button>
+          <Button
+            kind="tertiary"
+            renderIcon={Launch}
+            href={fieldLinkUrl}
+            target="_blank"
+            rel="noreferrer"
+          >
+            Abrir página
+          </Button>
+        </div>
+        <p className="field-link-note">
+          O técnico verá apenas os dados de identificação do relatório e os itens que aceitam
+          arquivos. Se o relatório for concluído, o envio é bloqueado automaticamente.
+        </p>
+      </Modal>
     </div>
   );
 }

@@ -72,6 +72,8 @@ function actionMeta(entry: HistoryEntry): { label: string; type: TagType } {
       return { label: 'PDF exportado', type: 'cyan' };
     case 'checklist.xlsx_exported':
       return { label: 'XLSX exportado', type: 'teal' };
+    case 'checklist.field_link_created':
+      return { label: 'Link de campo gerado', type: 'cyan' };
     case 'checklist.reopened':
       return { label: 'Relatório reaberto', type: 'warm-gray' };
     case 'checklist.deleted':
@@ -150,6 +152,8 @@ function describe(entry: HistoryEntry): string {
       return `Planilha "${String(details.fileName || 'relatorio.xlsx')}" gerada.`;
     case 'checklist.reopened':
       return 'Relatório voltou para o status em andamento.';
+    case 'checklist.field_link_created':
+      return 'Link externo para o técnico enviar fotos em campo gerado.';
     case 'checklist.deleted':
       return `Relatório gerado pelo template "${String(details.templateName || '—')}" foi removido.`;
     case 'template.created':

@@ -264,6 +264,60 @@ export interface ExportPartResult {
   size: number;
 }
 
+export interface FieldLinkResult {
+  token: string;
+  pageUrl: string;
+  createdAt?: string;
+}
+
+export interface PublicFieldChecklist {
+  title: string;
+  client: string;
+  aflCode: string;
+  oc: string;
+  siteId: string;
+  endId: string;
+  templateName: string;
+  assignee: string;
+  status: ChecklistStatus;
+  revision: string;
+  isMicrowave: boolean;
+  end: ChecklistEnd;
+  linkKey: string;
+  completedAt: string;
+  updatedAt: string;
+}
+
+export interface PublicFieldItem {
+  id: string;
+  section: string;
+  title: string;
+  description: string;
+  order: number;
+  required: boolean;
+  evidenceType: EvidenceType;
+  minCount: number;
+  maxCount: number;
+  status: ReviewStatus;
+  attachments: Attachment[];
+}
+
+export interface PublicFieldUpload {
+  token: string;
+  checklist: PublicFieldChecklist;
+  items: PublicFieldItem[];
+}
+
+export interface FieldAttachmentInput {
+  token: string;
+  itemId: string;
+  fileName: string;
+  mimeType: string;
+  size: number;
+  dataBase64: string;
+  actor?: string;
+}
+
 export interface ChecklistApi {
   readonly demoMode: boolean;
   listTemplates(): Promise<Template[]>;
@@ -283,6 +337,9 @@ export interface ChecklistApi {
   exportChecklistXlsx(id: string, actor?: string): Promise<ChecklistXlsxExport>;
   getExport(token: string): Promise<PublicExport | null>;
   getExportPart(token: string, part: number): Promise<ExportPartResult>;
+  createFieldLink(id: string, actor?: string): Promise<FieldLinkResult>;
+  getFieldUpload(token: string): Promise<PublicFieldUpload | null>;
+  uploadFieldAttachment(input: FieldAttachmentInput): Promise<PublicFieldUpload>;
   completeChecklist(id: string, actor?: string): Promise<Checklist>;
   reopenChecklist(id: string, actor?: string): Promise<Checklist>;
   deleteChecklist(id: string, actor?: string): Promise<void>;

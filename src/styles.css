@@ -2704,3 +2704,354 @@ button {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Página externa de envio de fotos em campo */
+.field-header-tags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.field-main {
+  max-width: 64rem;
+}
+
+.field-page .public-export-main h1 {
+  overflow-wrap: anywhere;
+}
+
+.field-locked-notice {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  margin: 0 0 1.5rem;
+  padding: 1rem;
+  border: 1px solid #f1c21b;
+  border-left: 4px solid #f1c21b;
+  background: #fff8e1;
+  color: #161616;
+}
+
+.field-locked-notice strong {
+  display: block;
+  margin-bottom: 0.125rem;
+  font-size: 0.9375rem;
+}
+
+.field-locked-notice p {
+  margin: 0;
+  color: #525252;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.field-identity {
+  display: grid;
+  grid-template-columns: minmax(0, 24rem) minmax(0, 1fr);
+  gap: 0.75rem 1rem;
+  align-items: end;
+  margin: 0 0 1rem;
+}
+
+.field-identity p {
+  margin: 0 0 0.5rem;
+  color: var(--app-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.field-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.75rem;
+  margin: 0 0 1rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface);
+}
+
+.field-summary > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+}
+
+.field-summary strong {
+  font-size: 1.375rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.field-summary span {
+  color: var(--app-muted);
+  font-size: 0.75rem;
+}
+
+.field-summary .cds--btn {
+  margin-inline-start: auto;
+}
+
+.field-notice {
+  max-width: none;
+  margin: 0 0 1rem;
+}
+
+.field-global-progress {
+  margin: 0 0 1rem;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface);
+}
+
+.field-global-progress-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.5rem;
+  color: #525252;
+  font-size: 0.75rem;
+}
+
+.field-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.field-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.625rem;
+  padding-bottom: 0.375rem;
+  border-bottom: 2px solid var(--app-text);
+}
+
+.field-section-head h2 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: 0.16px;
+}
+
+.field-section-head span {
+  color: var(--app-muted);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.field-item-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.field-item {
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface);
+}
+
+.field-item--missing {
+  border-left: 3px solid #da1e28;
+}
+
+.field-item--approved {
+  border-left: 3px solid #24a148;
+}
+
+.field-item--rejected {
+  border-left: 3px solid #da1e28;
+}
+
+.field-item-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.field-item-title {
+  min-width: 0;
+}
+
+.field-item-title h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.field-item-title p {
+  margin: 0.25rem 0 0;
+  color: var(--app-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.field-item-tags {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  max-width: 50%;
+}
+
+.field-item-hint {
+  margin: 0.5rem 0 0;
+  color: var(--app-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.field-item-hint--ok {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: #198038;
+}
+
+.field-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.field-item-uploading {
+  display: block;
+  flex: 1 1 8rem;
+  min-width: 6rem;
+}
+
+.field-attachment-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.field-attachment-card {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.375rem;
+  border: 1px solid var(--app-border);
+  background: #fcfcfc;
+}
+
+.field-attachment-thumb {
+  display: block;
+  flex: 0 0 3rem;
+  width: 3rem;
+  height: 3rem;
+  overflow: hidden;
+  border: 1px solid var(--app-border);
+  background: #f4f4f4;
+}
+
+.field-attachment-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.field-attachment-file {
+  display: inline-flex;
+  flex: 0 0 3rem;
+  align-items: center;
+  justify-content: center;
+  width: 3rem;
+  height: 3rem;
+  background: #e8e8e8;
+  color: #161616;
+}
+
+.field-attachment-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.125rem;
+  min-width: 0;
+}
+
+.field-attachment-name {
+  overflow: hidden;
+  font-size: 0.75rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.field-attachment-sub {
+  overflow: hidden;
+  color: var(--app-muted);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.field-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 1rem;
+}
+
+.field-link-note {
+  margin: 1rem 0 0;
+  color: var(--app-muted);
+  font-size: 0.75rem;
+  line-height: 1.45;
+}
+
+@media (max-width: 671px) {
+  .public-export-header {
+    flex-wrap: wrap;
+    padding: 0.5rem 1rem;
+  }
+
+  .field-main {
+    padding: 1.5rem 1rem;
+  }
+
+  .public-export-main h1 {
+    font-size: 1.625rem;
+  }
+
+  .field-identity {
+    grid-template-columns: 1fr;
+  }
+
+  .field-item-head {
+    flex-direction: column;
+  }
+
+  .field-item-tags {
+    justify-content: flex-start;
+    max-width: 100%;
+  }
+
+  .field-item-actions .cds--btn {
+    flex: 1 1 auto;
+  }
+
+  .field-attachment-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .field-summary {
+    gap: 0.75rem 1.25rem;
+  }
+
+  .field-summary .cds--btn {
+    margin-inline-start: 0;
+  }
+}

@@ -188,6 +188,9 @@ ${head}
 ${styleIncludes}
   </head>
   <body>
+    <script>
+      window.__AFL_BOOT__ = <?!= bootJson ?>;
+    </script>
     <div id="root">
       <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:#f4f4f4;color:#525252;font-family:system-ui,sans-serif;font-size:14px">
         Carregando AFL Relatórios Fotográficos…

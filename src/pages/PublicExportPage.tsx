@@ -7,8 +7,9 @@ import { formatDateTime, formatFileSize, formatRevision } from '../lib/format';
 import { ReviewStatusTag } from '../components/StatusTag';
 import type { PublicExport } from '../types';
 
-export function PublicExportPage() {
-  const { token } = useParams<{ token: string }>();
+export function PublicExportPage({ tokenOverride }: { tokenOverride?: string } = {}) {
+  const params = useParams<{ token: string }>();
+  const token = (tokenOverride || '').trim() || params.token;
   const [data, setData] = useState<PublicExport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);

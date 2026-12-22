@@ -9,8 +9,11 @@ import type {
   CommentInput,
   DeleteAttachmentInput,
   ExportPartResult,
+  FieldAttachmentInput,
+  FieldLinkResult,
   HistoryEntry,
   PublicExport,
+  PublicFieldUpload,
   ReviewInput,
   Template,
   TemplateInput,
@@ -147,6 +150,18 @@ const remoteApi: ChecklistApi = {
 
   async getExportPart(token, part) {
     return call<ExportPartResult>('getExportPart', { token, part });
+  },
+
+  async createFieldLink(id, actor) {
+    return call<FieldLinkResult>('createFieldLink', { id, actor });
+  },
+
+  async getFieldUpload(token) {
+    return call<PublicFieldUpload | null>('getFieldUpload', { token });
+  },
+
+  async uploadFieldAttachment(input: FieldAttachmentInput) {
+    return call<PublicFieldUpload>('uploadFieldAttachment', { ...input });
   },
 
   async completeChecklist(id, actor) {
