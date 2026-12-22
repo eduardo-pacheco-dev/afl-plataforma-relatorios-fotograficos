@@ -1,6 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Button, InlineNotification, Loading, ProgressBar, Tag, TextInput } from '@carbon/react';
-import { Camera, Checkmark, Document, Renew, Upload, Video, WarningAlt } from '@carbon/icons-react';
+import { Button, InlineNotification, Loading, Modal, ProgressBar, Tag, TextInput } from '@carbon/react';
+import {
+  Camera,
+  Checkmark,
+  ChevronLeft,
+  ChevronRight,
+  Document,
+  Launch,
+  Renew,
+  Upload,
+  Video,
+  WarningAlt,
+} from '@carbon/icons-react';
 import { useParams } from 'react-router-dom';
 import { api } from '../lib/api';
 import type { Attachment, EvidenceType, PublicFieldItem, PublicFieldUpload } from '../types';
@@ -65,7 +76,13 @@ function acceptForEvidence(type: EvidenceType): string | undefined {
   return undefined;
 }
 
-function FieldAttachmentCard({ attachment }: { attachment: Attachment }) {
+function FieldAttachmentCard({
+  attachment,
+  onPreview,
+}: {
+  attachment: Attachment;
+  onPreview: (attachment: Attachment) => void;
+}) {
   const [failed, setFailed] = useState(false);
   const imageSrc =
     attachment.thumbnailDataUrl ||
@@ -73,16 +90,15 @@ function FieldAttachmentCard({ attachment }: { attachment: Attachment }) {
     (attachment.driveFileId
       ? `https://drive.google.com/thumbnail?id=${attachment.driveFileId}&sz=w320`
       : '');
-  const openUrl = attachment.dataUrl || attachment.driveUrl || imageSrc;
 
   return (
     <div className="field-attachment-card">
       {attachment.kind === 'image' && imageSrc && !failed ? (
-        <a
+        <button
+          type="button"
           className="field-attachment-thumb"
-          href={openUrl || undefined}
-          target="_blank"
-          rel="noreferrer"
+          onClick={() => onPreview(attachment)}
+          aria-label={`Visualizar ${attachment.fileName}`}
         >
           <img
             src={imageSrc}
@@ -91,7 +107,7 @@ function FieldAttachmentCard({ attachment }: { attachment: Attachment }) {
             decoding="async"
             onError={() => setFailed(true)}
           />
-        </a>
+        </button>
       ) : (
         <span className={`field-attachment-file field-attachment-file--${attachment.kind}`}>
           {attachment.kind === 'video' ? <Video size={20} /> : <Document size={20} />}
@@ -126,6 +142,8 @@ export function FieldUploadPage({ tokenOverride }: { tokenOverride?: string } = 
   });
   const [progress, setProgress] = useState<UploadProgress | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [preview, setPreview] = useState<Attachment | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
   const cameraInputs = useRef<Record<string, HTMLInputElement | null>>({});
   const galleryInputs = useRef<Record<string, HTMLInputElement | null>>({});
 
@@ -183,6 +201,40 @@ export function FieldUploadPage({ tokenOverride }: { tokenOverride?: string } = 
       });
     return groups;
   }, [items]);
+
+  const allImages = useMemo(
+    () =>
+      items.flatMap((item) =>
+        (item.attachments || []).filter((attachment) => attachment.kind === 'image'),
+      ),
+    [items],
+  );
+  const previewIndex = preview
+    ? allImages.findIndex((attachment) => attachment.id === preview.id)
+    : -1;
+  const hasImageNavigation = allImages.length > 1 && previewIndex >= 0;
+
+  useEffect(() => {
+    setPreviewFailed(false);
+  }, [preview?.id]);
+
+  useEffect(() => {
+    if (!preview || allImages.length < 2) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const index = allImages.findIndex((attachment) => attachment.id === preview.id);
+      if (index < 0) return;
+      if (event.key === 'ArrowLeft' && index > 0) {
+        event.preventDefault();
+        setPreview(allImages[index - 1]);
+      }
+      if (event.key === 'ArrowRight' && index < allImages.length - 1) {
+        event.preventDefault();
+        setPreview(allImages[index + 1]);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [preview, allImages]);
 
   const summary = useMemo(() => {
     const withFiles = items.filter(
@@ -513,7 +565,11 @@ export function FieldUploadPage({ tokenOverride }: { tokenOverride?: string } = 
                       {(item.attachments || []).length > 0 && (
                         <div className="field-attachment-grid">
                           {item.attachments.map((attachment) => (
-                            <FieldAttachmentCard attachment={attachment} key={attachment.id} />
+                            <FieldAttachmentCard
+                              attachment={attachment}
+                              key={attachment.id}
+                              onPreview={setPreview}
+                            />
                           ))}
                         </div>
                       )}
@@ -608,6 +664,86 @@ export function FieldUploadPage({ tokenOverride }: { tokenOverride?: string } = 
         Envio de arquivos para o AFL Relatórios Fotográficos · Atualizado em{' '}
         {formatDateTime(checklist.updatedAt)}
       </footer>
+
+      <Modal
+        open={Boolean(preview)}
+        passiveModal
+        modalHeading={preview?.fileName || 'Foto'}
+        modalLabel={
+          preview
+            ? `${formatFileSize(preview.size)} · ${formatDateTime(preview.createdAt)}${
+                preview.uploadedBy ? ` · ${preview.uploadedBy}` : ''
+              }`
+            : undefined
+        }
+        onRequestClose={() => setPreview(null)}
+        size="lg"
+        className="attachment-preview-modal"
+      >
+        {preview && (
+          <div className="attachment-preview-stage field-preview-stage">
+            {hasImageNavigation && (
+              <Button
+                kind="ghost"
+                size="lg"
+                hasIconOnly
+                renderIcon={ChevronLeft}
+                iconDescription="Foto anterior"
+                aria-label="Foto anterior"
+                className="attachment-preview-nav attachment-preview-nav--prev"
+                disabled={previewIndex === 0}
+                onClick={() => setPreview(allImages[previewIndex - 1] || preview)}
+              />
+            )}
+            <img
+              className="attachment-preview-image"
+              src={
+                previewFailed
+                  ? preview.thumbnailDataUrl || preview.dataUrl || ''
+                  : preview.dataUrl ||
+                    (preview.driveFileId
+                      ? `https://drive.google.com/thumbnail?id=${preview.driveFileId}&sz=w1600`
+                      : preview.thumbnailDataUrl || '')
+              }
+              alt={preview.fileName}
+              onError={() => setPreviewFailed(true)}
+            />
+            {hasImageNavigation && (
+              <>
+                <Button
+                  kind="ghost"
+                  size="lg"
+                  hasIconOnly
+                  renderIcon={ChevronRight}
+                  iconDescription="Próxima foto"
+                  aria-label="Próxima foto"
+                  className="attachment-preview-nav attachment-preview-nav--next"
+                  disabled={previewIndex === allImages.length - 1}
+                  onClick={() => setPreview(allImages[previewIndex + 1] || preview)}
+                />
+                <span className="attachment-preview-counter">
+                  {previewIndex + 1} de {allImages.length}
+                </span>
+              </>
+            )}
+          </div>
+        )}
+        {preview && (
+          <div className="field-preview-footer">
+            <Button
+              kind="ghost"
+              size="sm"
+              renderIcon={Launch}
+              href={preview.driveUrl || preview.dataUrl || undefined}
+              target="_blank"
+              rel="noreferrer"
+              disabled={!preview.driveUrl && !preview.dataUrl}
+            >
+              Abrir original
+            </Button>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
